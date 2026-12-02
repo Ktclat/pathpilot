@@ -83,6 +83,7 @@ jobs:
           PY
           test -f "$ANDROID_HOME/system-images/android-35/default/x86_64/system.img"
           "$ANDROID_HOME/emulator/emulator" -accel-check | tee "$EVIDENCE_DIRECTORY/acceleration.txt"
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build capture and instrumentation APKs
         shell: bash
         run: |
