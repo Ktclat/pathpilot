@@ -39,7 +39,7 @@
 
 - 将字符串 `input` 转为消息数组，将 `instructions` 转为开头的 developer 消息；保留工具、推理和图像等已提供的 Responses 输入结构。
 - 上游强制 `stream: true`、`store: false`，并请求 `reasoning.encrypted_content` 供客户端保存多轮推理上下文。局域网非流式返回需要路由层收集 `response.completed`；不是把 SSE 原样伪装成 JSON。
-- 明确拒绝 `previous_response_id` 和后台任务；HTTP 转发客户端需要提交完整历史。未知字段保留，让上游返回实际支持情况；不静默删掉调用者的要求。
+- 明确拒绝 `previous_response_id` 和后台任务；HTTP 转发客户端需要提交完整历史。Copilot 的 `prompt_cache_options` 仅含 `mode: explicit/implicit` 时作为缓存提示移除。官方客户端的 `ttl` 结构、`prompt_cache_key` 和未知参数依旧透传，由上游判定支持范围。
 - JWT 只解析账号和到期提示，不宣称本地验证签名；真正的授权由 HTTPS OAuth 服务和每次模型请求的上游验证。
 - 未实现 WebSocket 会话、服务端持久会话、文件上传和后台模型目录同步。0.1.6 可在登录后或供应商页主动获取订阅目录并选择模型，接口依据见下文。
 

@@ -96,6 +96,29 @@ class ResponseBridgeTest {
         try { ResponseBridge.aggregate(sse.byteInputStream()); fail("Truncated stream must fail aggregation") } catch (_: IOException) { }
     }
 
+    @Test fun bothChatModesPreserveIncompleteReasonWithoutInventingLength() {
+        fun incomplete(reason: String) = Json.parseToJsonElement(
+            """{"status":"incomplete","incomplete_details":{"reason":"$reason"},"output":[]}"""
+        ).jsonObject
+        fun stream(response: JsonObject) = ResponseBridge.chatStream(
+            "data: {\"type\":\"response.incomplete\",\"response\":$response}\n\n".byteInputStream(), "code", false
+        ).bufferedReader().use { it.readText() }
+
+        for ((reason, finish) in listOf("max_output_tokens" to "length", "content_filter" to "content_filter")) {
+            val response = incomplete(reason)
+            val converted = ResponseBridge.asChat(response, "code")
+            assertEquals(finish, converted["choices"]!!.jsonArray.single().jsonObject["finish_reason"]!!.jsonPrimitive.content)
+            assertTrue(stream(response).contains("\"finish_reason\":\"$finish\""))
+        }
+        val unknown = incomplete("fixture_unknown")
+        assertThrows(IncompleteChatResponse::class.java) { ResponseBridge.asChat(unknown, "code") }
+        val output = stream(unknown)
+        assertTrue(output.contains("upstream_response_incomplete"))
+        assertFalse(output.contains("\"finish_reason\":\"length\""))
+        assertFalse(output.contains("fixture_unknown"))
+        assertTrue(output.endsWith("data: [DONE]\n\n"))
+    }
+
     @Test fun streamCloseReleasesUpstream() {
         var closed = false
         val source = object : java.io.ByteArrayInputStream(ByteArray(0)) { override fun close() { closed = true; super.close() } }

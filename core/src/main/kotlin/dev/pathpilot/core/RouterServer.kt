@@ -1,6 +1,10 @@
 package dev.pathpilot.core
 
 import dev.pathpilot.core.codex.CodexBackend
+import dev.pathpilot.core.codex.CodexAuthError
+import dev.pathpilot.core.codex.CodexAuthException
+import dev.pathpilot.core.codex.CodexAuthStage
+import dev.pathpilot.core.codex.UnsupportedCodexParameter
 import dev.pathpilot.core.network.OutboundHttpClientFactory
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.serialization.json.*
@@ -113,9 +117,28 @@ class RouterServer(
                 return reject(400, "unsupported_endpoint", "DeepSeek routes support /v1/chat/completions. Use a Codex or Responses-compatible provider for /v1/responses.")
             }
             val request = if (codex) {
-                val credentials = codexCredentials(selectedProvider)
-                if (credentials.accessToken.isBlank()) return reject(503, "account_required", "Sign in to the Codex provider on the phone.")
-                CodexBackend.prepare(if (chat) ResponseBridge.chatToResponses(routedBody) else routedBody, credentials.accessToken, credentials.accountId)
+                val normalized = CodexBackend.normalize(if (chat) ResponseBridge.chatToResponses(routedBody) else routedBody)
+                val credentials = try {
+                    codexCredentials(selectedProvider)
+                } catch (failure: CodexAuthException) {
+                    if (failure.stage != CodexAuthStage.REFRESH) throw failure
+                    return when (failure.kind) {
+                        CodexAuthError.TIMEOUT -> reject(504, "codex_refresh_timeout", "Refreshing the Codex sign-in timed out.")
+                        CodexAuthError.UNAUTHORIZED, CodexAuthError.EXPIRED ->
+                            reject(503, "account_required", "Sign in to the Codex provider on the phone again.")
+                        CodexAuthError.RATE_LIMITED ->
+                            reject(429, "codex_refresh_rate_limited", "Refreshing the Codex sign-in was rate limited.").also {
+                                failure.retryAfterSeconds?.let { seconds -> it.addHeader("Retry-After", seconds.toString()) }
+                            }
+                        else -> reject(502, "codex_refresh_failed", "Could not refresh the Codex sign-in.")
+                    }
+                } catch (_: SocketTimeoutException) {
+                    return reject(504, "codex_credentials_timeout", "Reading Codex credentials timed out.")
+                }
+                if (credentials.accessToken.isBlank() || credentials.accountId.isBlank()) {
+                    return reject(503, "account_required", "Sign in to the Codex provider on the phone.")
+                }
+                CodexBackend.prepareNormalized(normalized, credentials.accessToken, credentials.accountId)
             } else {
                 if (selectedProvider.apiKey.isBlank() && selectedProvider.kind != ProviderKind.OPENAI_COMPATIBLE) {
                     return reject(503, "api_key_required", "Configure this provider's API key on the phone.")
@@ -132,9 +155,13 @@ class RouterServer(
             if (!upstream.isSuccessful) {
                 val status = upstream.code
                 val retryAfter = upstream.header("Retry-After")?.takeIf { it.matches(Regex("[0-9]{1,8}")) }
-                upstream.close(); activeCalls.remove(call); report(status, code = "upstream_error")
-                return error(status, "upstream_error", "Upstream returned HTTP $status. Check the provider account and model on the phone.").also {
+                val upstreamRequestId = UpstreamProblem.requestId(upstream)
+                val problem = upstream.use(UpstreamProblem::from)
+                activeCalls.remove(call)
+                report(status, code = problem.code)
+                return error(status, problem.code, problem.message, problem.parameter).also {
                     retryAfter?.let { delay -> it.addHeader("Retry-After", delay) }
+                    upstreamRequestId?.let { id -> it.addHeader("X-Request-Id", id) }
                 }
             }
             val responseBody = upstream.body ?: throw IOException("Upstream response has no body.")
@@ -175,7 +202,7 @@ class RouterServer(
                         val outcome = if (interrupted) RequestOutcome.INTERRUPTED
                             else if (observed.errorCode != null) RequestOutcome.HTTP_ERROR else RequestOutcome.SUCCESS
                         val code = when {
-                            readTimeout -> "upstream_timeout"
+                            readTimeout -> "upstream_stream_timeout"
                             !eof || readFailure -> if (call.isCanceled()) "request_cancelled" else "stream_interrupted"
                             observed.errorCode != null -> observed.errorCode
                             streaming && !observed.terminal -> "upstream_stream_incomplete"
@@ -194,8 +221,14 @@ class RouterServer(
                 it.addHeader("X-Accel-Buffering", "no")
             }
         } catch (_: SocketTimeoutException) {
-            call?.cancel(); call?.let(activeCalls::remove); report(504, code = "upstream_timeout")
-            return error(504, "upstream_timeout", "The upstream request timed out.")
+            call?.cancel(); call?.let(activeCalls::remove)
+            return if (observation == null) reject(504, "upstream_timeout", "The provider timed out before sending response headers.")
+                else reject(504, "upstream_body_timeout", "Reading the provider response timed out.")
+        } catch (failure: IncompleteChatResponse) {
+            return reject(502, "upstream_response_incomplete", failure.message.orEmpty())
+        } catch (failure: UnsupportedCodexParameter) {
+            report(400, code = "unsupported_parameter")
+            return error(400, "unsupported_parameter", failure.message.orEmpty(), failure.parameter)
         } catch (_: IllegalArgumentException) {
             call?.cancel(); call?.let(activeCalls::remove); report(400, code = "unsupported_request")
             return error(400, "unsupported_request", "Invalid upstream URL or unsupported request fields for this provider. Check the API compatibility documentation.")
@@ -226,8 +259,11 @@ class RouterServer(
         return output.toByteArray()
     }
 
-    private fun error(code: Int, type: String, message: String) = jsonResponse(code, buildJsonObject {
-        put("error", buildJsonObject { put("type", type); put("message", message); put("code", type) })
+    private fun error(code: Int, type: String, message: String, parameter: String? = null) = jsonResponse(code, buildJsonObject {
+        put("error", buildJsonObject {
+            put("type", type); put("message", message); put("code", type)
+            parameter?.let { put("param", it) }
+        })
     }).also { if (code == 401) it.addHeader("WWW-Authenticate", "Bearer") }
 
     /** NanoHTTPD does not drain request bodies: unread bytes must never become a new request. */

@@ -2,6 +2,11 @@ package dev.pathpilot.core
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -155,6 +160,52 @@ class RouterUsageTest {
 
     private fun codexCompletion() = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\n" +
         "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_fixture\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"answer\"}]}],\"usage\":{\"input_tokens\":12,\"output_tokens\":5,\"total_tokens\":17}}}\n\n"
+
+    @Test fun copilotCacheHintIsOmittedAndResponsesToolHistorySurvivesTwoTurns() {
+        useCodexProvider()
+        val firstRequest = Json.parseToJsonElement("""
+            {
+              "model":"daily","stream":true,"prompt_cache_key":"fixture",
+              "prompt_cache_options":{"mode":"explicit"},
+              "input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Look up a test record"}]}],
+              "tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}]
+            }
+        """.trimIndent()).jsonObject
+        val firstEvent = """
+            {"type":"response.completed","response":{"status":"completed","output":[
+              {"type":"reasoning","id":"rs_fixture","summary":[],"encrypted_content":"opaque-fixture"},
+              {"type":"function_call","id":"fc_fixture","call_id":"call_fixture","name":"lookup","arguments":"{}"}
+            ]}}
+        """.trimIndent().replace("\n", "")
+        val firstStream = "data: $firstEvent\n\n"
+        upstream.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(firstStream))
+        val returnedOutput = request("/v1/responses", firstRequest.toString()).use {
+            assertEquals(200, it.code)
+            val sse = it.body!!.string()
+            assertEquals(firstStream, sse)
+            Json.parseToJsonElement(sse.removePrefix("data: ").trim()).jsonObject["response"]!!.jsonObject["output"]!!
+        }
+        val firstForwarded = Json.parseToJsonElement(upstream.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+        assertFalse("prompt_cache_options" in firstForwarded)
+        assertEquals(firstRequest["prompt_cache_key"], firstForwarded["prompt_cache_key"])
+
+        val followUpInput = JsonArray(
+            firstRequest["input"]!!.jsonArray + returnedOutput.jsonArray + buildJsonObject {
+                    put("type", "function_call_output"); put("call_id", "call_fixture"); put("output", "sample result")
+                }
+        )
+        val followUp = JsonObject(firstRequest + mapOf(
+            "input" to followUpInput,
+            "prompt_cache_options" to buildJsonObject { put("mode", "implicit") },
+        ))
+        upstream.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(codexCompletion()))
+        request("/v1/responses", followUp.toString()).use { assertEquals(200, it.code); assertTrue(it.body!!.string().contains("answer")) }
+        val forwarded = Json.parseToJsonElement(upstream.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+        assertEquals(followUpInput, forwarded["input"])
+        assertEquals(firstRequest["tools"], forwarded["tools"])
+        assertFalse("prompt_cache_options" in forwarded)
+        assertEquals(2, upstream.requestCount)
+    }
 
     @Test fun codexAggregationKeepsUsageWhenReturningNonStreamingChat() {
         useCodexProvider()

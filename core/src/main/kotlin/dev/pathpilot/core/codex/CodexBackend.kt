@@ -9,7 +9,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 object CodexBackend {
     const val BASE_URL = "https://chatgpt.com/backend-api/codex"
 
-    fun prepare(body: JsonObject, accessToken: String, accountId: String): Request {
+    fun prepare(body: JsonObject, accessToken: String, accountId: String): Request =
+        prepareNormalized(normalize(body), accessToken, accountId)
+
+    internal fun prepareNormalized(body: JsonObject, accessToken: String, accountId: String): Request {
         require(accessToken.isNotBlank() && accountId.isNotBlank()) { "Sign in to Codex first" }
         return Request.Builder()
             .url("$BASE_URL/responses")
@@ -18,18 +21,18 @@ object CodexBackend {
             .header("Accept", "text/event-stream")
             .header("User-Agent", "PathPilot/0.1 Android")
             .header("originator", "codex_cli_rs")
-            .post(normalize(body).toString().toRequestBody("application/json".toMediaType()))
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
     }
 
     /** Caller must preserve SSE or collect response.completed when the LAN client asks for JSON. */
     fun normalize(body: JsonObject): JsonObject {
         require((body["model"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true) { "model is required" }
-        require(body["previous_response_id"] == null || body["previous_response_id"] == JsonNull) {
-            "Codex HTTP routing requires full input history; previous_response_id is unsupported"
+        if (body["previous_response_id"] != null && body["previous_response_id"] != JsonNull) {
+            throw UnsupportedCodexParameter("previous_response_id", "Send the full input history instead of 'previous_response_id'.")
         }
-        require((body["background"] as? JsonPrimitive)?.booleanOrNull != true) {
-            "Codex HTTP routing does not support background responses"
+        if ((body["background"] as? JsonPrimitive)?.booleanOrNull == true) {
+            throw UnsupportedCodexParameter("background", "The Codex route does not support 'background: true'.")
         }
         val input = when (val value = body["input"]) {
             is JsonArray -> value
@@ -53,9 +56,14 @@ object CodexBackend {
         val normalizedInput = if (!instructions.isNullOrBlank()) {
             JsonArray(listOf(message("developer", instructions)) + input)
         } else input
+        val cacheOptions = body["prompt_cache_options"] as? JsonObject
+        // Copilot's mode-only cache hint is rejected by the Codex endpoint. Keep the native ttl form.
+        val copilotCacheHint = cacheOptions != null && cacheOptions.keys == setOf("mode") &&
+            cacheOptions["mode"] in listOf(JsonPrimitive("explicit"), JsonPrimitive("implicit"))
         return buildJsonObject {
             body.forEach { (key, value) ->
-                if (key !in setOf("instructions", "previous_response_id", "background")) put(key, value)
+                if (key !in setOf("instructions", "previous_response_id", "background") &&
+                    !(copilotCacheHint && key == "prompt_cache_options")) put(key, value)
             }
             put("input", normalizedInput)
             put("store", false)
@@ -77,3 +85,5 @@ object CodexBackend {
         })
     }
 }
+
+internal class UnsupportedCodexParameter(val parameter: String, message: String) : IllegalArgumentException(message)

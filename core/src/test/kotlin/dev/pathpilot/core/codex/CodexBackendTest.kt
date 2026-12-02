@@ -41,4 +41,12 @@ class CodexBackendTest {
         assertEquals(body["input"], normalized["input"])
         assertEquals(body["tools"], normalized["tools"])
     }
+
+    @Test fun preservesNativeCacheOptionsAndUnknownShapes() {
+        val request = Json.parseToJsonElement("""{"model":"fixture","input":"hello"}""").jsonObject
+        for (options in listOf("""{"ttl":"24h"}""", """{"mode":"future_mode"}""", """{"ttl":"24h","mode":"explicit"}""")) {
+            val value = Json.parseToJsonElement(options)
+            assertEquals(value, CodexBackend.normalize(JsonObject(request + ("prompt_cache_options" to value)))["prompt_cache_options"])
+        }
+    }
 }

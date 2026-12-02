@@ -6,6 +6,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 
+internal class IncompleteChatResponse : IOException("The provider did not complete the response with a reason supported by Chat Completions.")
+
 /** Explicit Chat Completions/Responses bridge for the Codex subscription backend. */
 internal object ResponseBridge {
     private val json = Json { ignoreUnknownKeys = true }
@@ -116,6 +118,7 @@ internal object ResponseBridge {
             .filter { it.jsonObject["type"]?.jsonPrimitive?.content == "refusal" }
             .joinToString("") { it.jsonObject["refusal"]?.jsonPrimitive?.content.orEmpty() }
         val calls = output.filter { it.jsonObject["type"]?.jsonPrimitive?.content == "function_call" }
+        val finish = finishReason(response, response["status"]?.jsonPrimitive?.content == "incomplete", calls.isNotEmpty())
         return buildJsonObject {
             put("id", response["id"] ?: JsonPrimitive("chatcmpl-pathpilot")); put("object", "chat.completion")
             put("created", response["created_at"] ?: JsonPrimitive(System.currentTimeMillis() / 1000)); put("model", alias)
@@ -130,9 +133,19 @@ internal object ResponseBridge {
                         put("function", buildJsonObject { put("name", obj["name"]!!); put("arguments", obj["arguments"]!!) })
                     }) } })
                 })
-                put("finish_reason", if (response["status"]?.jsonPrimitive?.content == "incomplete") "length" else if (calls.isEmpty()) "stop" else "tool_calls")
+                put("finish_reason", finish)
             }) })
             response["usage"]?.jsonObject?.let { put("usage", chatUsage(it)) }
+        }
+    }
+
+    private fun finishReason(response: JsonObject, incomplete: Boolean, hasTools: Boolean): String {
+        if (!incomplete) return if (hasTools) "tool_calls" else "stop"
+        val details = response["incomplete_details"] as? JsonObject
+        return when ((details?.get("reason") as? JsonPrimitive)?.contentOrNull) {
+            "max_output_tokens" -> "length"
+            "content_filter" -> "content_filter"
+            else -> throw IncompleteChatResponse()
         }
     }
 
@@ -203,8 +216,19 @@ internal object ResponseBridge {
                     }
                     "response.completed", "response.incomplete" -> {
                         val response = event["response"]!!.jsonObject
-                        output += "data: ${chunk(buildJsonObject {}, if (type == "response.incomplete") "length" else if (toolIndices.isEmpty()) "stop" else "tool_calls")}\n\n"
-                        if (includeUsage) response["usage"]?.jsonObject?.let { usage ->
+                        val reason = try {
+                            finishReason(response, type == "response.incomplete", toolIndices.isNotEmpty())
+                        } catch (failure: IncompleteChatResponse) {
+                            val error = buildJsonObject { put("error", buildJsonObject {
+                                put("type", "upstream_response_incomplete")
+                                put("code", "upstream_response_incomplete")
+                                put("message", failure.message.orEmpty())
+                            }) }
+                            output += "data: $error\n\n"
+                            null
+                        }
+                        if (reason != null) output += "data: ${chunk(buildJsonObject {}, reason)}\n\n"
+                        if (reason != null && includeUsage) response["usage"]?.jsonObject?.let { usage ->
                             output += "data: ${buildJsonObject {
                                 put("id", id); put("object", "chat.completion.chunk"); put("created", created); put("model", alias)
                                 put("choices", JsonArray(emptyList())); put("usage", chatUsage(usage))

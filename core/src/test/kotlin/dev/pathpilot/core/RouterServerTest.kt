@@ -1,5 +1,8 @@
 package dev.pathpilot.core
 
+import dev.pathpilot.core.codex.CodexAuthError
+import dev.pathpilot.core.codex.CodexAuthException
+import dev.pathpilot.core.codex.CodexAuthStage
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -162,6 +165,48 @@ class RouterServerTest {
         assertEquals(1, upstream.requestCount)
     }
 
+    @Test fun identifiesKnownUpstreamParameterErrorsWithoutReturningRawText() {
+        config = config.copy(providers = config.providers.map { it.copy(kind = ProviderKind.OPENAI_COMPATIBLE) })
+        val body = """{"model":"fast","input":"hello","prompt_cache_options":{"mode":"explicit"}}"""
+        val errors = listOf(
+            """{"error":{"code":"unsupported_parameter","param":"prompt_cache_options","message":"secret-upstream"}}""",
+            """{"detail":"Unsupported parameter: 'prompt_cache_options'","private":"secret-upstream"}""",
+        )
+        for (payload in errors) {
+            upstream.enqueue(MockResponse().setResponseCode(400).setHeader("X-Request-Id", "req_fixture")
+                .setBody(payload))
+            request("/v1/responses", body).use {
+                assertEquals(400, it.code)
+                assertEquals("req_fixture", it.header("X-Request-Id"))
+                val raw = it.body!!.string()
+                val error = Json.parseToJsonElement(raw).jsonObject["error"]!!.jsonObject
+                assertEquals("unsupported_parameter", error["code"]!!.jsonPrimitive.content)
+                assertEquals("prompt_cache_options", error["param"]!!.jsonPrimitive.content)
+                assertFalse(raw.contains("secret-upstream"))
+            }
+            val forwarded = Json.parseToJsonElement(upstream.takeRequest(1, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+            assertEquals("""{"mode":"explicit"}""", forwarded["prompt_cache_options"].toString())
+        }
+    }
+
+    @Test fun unsupportedErrorDataFallsBackToTheOriginalUpstreamStatus() {
+        val redactedCode = """{"error":{"code":"private-upstream","param":"private-upstream"}}"""
+        val hugeBody = """{"error":{"code":"unsupported_parameter","param":"model","message":"${"x".repeat(70_000)}"}}"""
+        for (payload in listOf(redactedCode, hugeBody, "bad json")) {
+            upstream.enqueue(MockResponse().setResponseCode(422).setHeader("X-Request-Id", "Bearer private-upstream")
+                .setBody(payload))
+            request("/v1/chat/completions", """{"model":"fast","messages":[]}""").use {
+                assertEquals(422, it.code)
+                assertNull(it.header("X-Request-Id"))
+                val raw = it.body!!.string()
+                val error = Json.parseToJsonElement(raw).jsonObject["error"]!!.jsonObject
+                assertEquals("upstream_error", error["code"]!!.jsonPrimitive.content)
+                assertFalse("param" in error)
+                assertFalse(raw.contains("private-upstream"))
+            }
+        }
+    }
+
     @Test fun changedLocalKeyTakesEffectWithoutRestart() {
         val replacement = AccessKeys.generate()
         assertNotEquals(key, replacement)
@@ -219,7 +264,36 @@ class RouterServerTest {
         router.stop()
         config = config.copy(providers = config.providers.map { it.copy(kind = ProviderKind.CODEX) })
         router = RouterServer({ config }, codexCredentials = { throw java.net.SocketTimeoutException("test") }).also { it.start(5_000, true) }
-        request("/v1/responses", """{"model":"fast","input":"hello"}""").use { assertEquals(504, it.code) }
+        request("/v1/responses", """{"model":"fast","input":"hello"}""").use {
+            assertEquals(504, it.code)
+            assertTrue(it.body!!.string().contains("codex_credentials_timeout"))
+        }
+        assertEquals(0, upstream.requestCount)
+    }
+
+    @Test fun codexValidationRunsBeforeRefreshAndRefreshTimeoutHasItsOwnCode() {
+        router.stop()
+        config = config.copy(providers = config.providers.map { it.copy(kind = ProviderKind.CODEX) })
+        val resolutions = java.util.concurrent.atomic.AtomicInteger()
+        router = RouterServer({ config }, codexCredentials = {
+            resolutions.incrementAndGet()
+            throw CodexAuthException(null, "private credentials", CodexAuthError.TIMEOUT, CodexAuthStage.REFRESH)
+        }).also { it.start(5_000, true) }
+
+        request("/v1/responses", """{"model":"fast","input":"hello","previous_response_id":"resp_old"}""").use {
+            assertEquals(400, it.code)
+            val error = Json.parseToJsonElement(it.body!!.string()).jsonObject["error"]!!.jsonObject
+            assertEquals("unsupported_parameter", error["code"]!!.jsonPrimitive.content)
+            assertEquals("previous_response_id", error["param"]!!.jsonPrimitive.content)
+        }
+        assertEquals(0, resolutions.get())
+        request("/v1/responses", """{"model":"fast","input":"hello"}""").use {
+            assertEquals(504, it.code)
+            val raw = it.body!!.string()
+            assertTrue(raw.contains("codex_refresh_timeout"))
+            assertFalse(raw.contains("private credentials"))
+        }
+        assertEquals(1, resolutions.get())
         assertEquals(0, upstream.requestCount)
     }
 

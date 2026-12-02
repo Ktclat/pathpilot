@@ -92,13 +92,21 @@ DeepSeek Base URL 可填 `https://api.deepseek.com/v1`；自定义供应商的 B
 
 实现了用户、系统/开发者与助手消息；文本和用户图片 URL；function tools、工具选择、工具调用历史及字符串工具结果；`reasoning_effort`；文本/工具调用 SSE 增量；可选 `stream_options.include_usage`。工具结果暂不接受文本数组。上游拒绝内容保留在 Chat JSON 的 `message.refusal` 或 SSE 的 `delta.refusal`，纯拒绝 JSON 的 `content` 为 `null`。助手历史使用 `output_text`，用户和开发者内容使用 `input_text`，依据[官方 Codex 请求类型](https://github.com/openai/codex/blob/32119bac269b881d512b82df74af285e8c60adc2/codex-rs/protocol/src/models.rs)。
 
+原生 Responses 保留工具调用、工具结果和加密 reasoning items，客户端可以在下一轮把它们与已有历史一起发送。标准 Chat 桥接承载工具调用和结果，reasoning items 需通过 Responses 往返。Chat 将 `max_output_tokens` 映射为 `finish_reason: length`，将 `content_filter` 映射为同名完成原因。其他未完成原因返回 `upstream_response_incomplete`，流式请求在 SSE 内收到该错误。
+
+Codex 路由移除 Copilot 使用的单字段 `prompt_cache_options: {"mode":"explicit"}` 或 `{"mode":"implicit"}`，保留原有 `prompt_cache_key` 和官方客户端的 `ttl` 结构。自定义供应商仍收到其客户端发送的缓存参数。
+
 以下字段在 Chat 桥接中显式拒绝：`n` 非 1、`temperature`、`top_p`、`max_tokens`、`max_completion_tokens`、`stop`、`presence_penalty`、`frequency_penalty`、`logit_bias`、`audio`、`modalities`、`logprobs`、`top_logprobs`、`response_format`、`seed`。客户端应关闭这些额外参数，或使用原生 Responses 接口发送经供应商支持的字段。
 
 不实现 `/v1/responses/{id}`、WebSocket、后台任务、文件上传、音频、嵌入或批处理。Codex 请求必须携带完整对话历史；`previous_response_id` 和 `background=true` 显式拒绝。无法根据已有 HTTP 测试宣称所有 Codex CLI 版本或所有第三方客户端均兼容；具体客户端仍需联调。
 
 ## 错误与隐私
 
-未鉴权返回 401；未知别名返回 404；供应商关闭或 DeepSeek 缺少 API Key 返回 503；连接失败、Codex 未登录或凭据解析失败返回 502；超时返回 504。上游非成功 HTTP 状态保留，但错误正文替换为不含凭据的统一错误，数字 `Retry-After` 可透传。日志事件仅保留别名、供应商 ID、接口、状态和耗时，不记录提示词、回答或密钥。
+未鉴权返回 401，未知别名返回 404，供应商关闭或 DeepSeek 缺少 API Key 返回 503。Codex 的已知不支持参数在读取凭据前返回 `400 unsupported_parameter`，`error.param` 指出字段名。
+
+上游非成功 HTTP 状态原样保留。已识别的参数错误包含 `error.code` 和 `error.param`，其余使用简短的状态提示。网关可返回经过格式校验的 `X-Request-Id` 和数字 `Retry-After`。请求历史仅记录用量和诊断元数据。
+
+生成请求在响应头前超时返回 `504 upstream_timeout`，聚合响应时读取超时返回 `504 upstream_body_timeout`，已开始返回的流读取超时在请求历史中标记为 `upstream_stream_timeout`。Codex 的凭据读取和 OAuth 刷新超时分别使用 `codex_credentials_timeout` 和 `codex_refresh_timeout`。如果后台请求无响应，可从同一个客户端检查 `GET /health`，再结合请求历史确认监听服务是否可达、生成请求在哪个阶段失败。
 
 目前 LAN 入口使用 HTTP，局域网密钥与内容在网络上传输时不加密。因此应在可信私人 Wi-Fi 使用，不要做公网端口映射；需要跨不可信网络时应先通过受信任 VPN/TLS 入口连接。手机到官方上游使用 HTTPS 且保留证书验证。
 
