@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pathpilot.app.runtime.*
 import dev.pathpilot.app.settings.AppPreferences
+import dev.pathpilot.app.settings.MdnsSettings
 import dev.pathpilot.app.ui.theme.PathPilotTheme
 import dev.pathpilot.app.ui.i18n.localize
 import dev.pathpilot.app.ui.icons.PathPilotIcons
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
     }
     val preferences = store?.preferences?.collectAsStateWithLifecycle()?.value ?: AppPreferences()
     PathPilotTheme(preferences) {
-    if (store != null) PathPilotContent(requireNotNull(store), openMcp, onMcpIntentHandled)
+    if (store != null) PathPilotContent(requireNotNull(store), preferences.mdns, openMcp, onMcpIntentHandled)
     else Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("PathPilot", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun PathPilotContent(store: AppStore, openMcp: Boolean, onMcpIntentHandled: () -> Unit) {
+@Composable private fun PathPilotContent(store: AppStore, mdns: MdnsSettings, openMcp: Boolean, onMcpIntentHandled: () -> Unit) {
     val strings = LocalResources.current
     val context = LocalContext.current
     val config by store.config.collectAsStateWithLifecycle()
@@ -237,7 +238,7 @@ class MainActivity : ComponentActivity() {
                     onRetry = { scope.launch { withContext(Dispatchers.IO) { store.requestHistory.reload() } } },
                 )
             } else pageState.SaveableStateProvider(tab) { when (tab) {
-                0 -> SharingScreen(config, runtime, sessions, saving || storageError != null, notificationPending,
+                0 -> SharingScreen(config, runtime, sessions, saving || storageError != null, notificationPending, mdns,
                     onSharingChange = ::setSharing,
                     onProviders = { modelProviderId = null; tab = 1; if (config.providers.isEmpty()) addProvider = true },
                     onRoutes = { modelProviderId = null; tab = 1 },

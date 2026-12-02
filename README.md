@@ -37,6 +37,8 @@
 | 与 PathPilot 在同一手机 | `http://127.0.0.1:8317/v1` |
 | 同一局域网的其他设备 | `http://192.168.1.50:8317/v1`，IP 以手机显示为准 |
 
+局域网共享默认也提供 `http://pathpilot.local:8317/v1`，MCP 使用 `http://pathpilot.local:8318/mcp/<连接ID>`。手机 LAN 地址变化后会重新注册域名，客户端 URL 保持不变。「设置 → 局域网域名（mDNS）」可改名或关闭，地址下拉菜单保留 IP 入口。
+
 底部导航为「共享、模型、MCP、设置」。供应商与其模型统一放在「模型」页；统计从模型页右上角进入，也可由最近请求和模型记录跳转。
 
 「MCP → 添加连接」提供 Microsoft Learn、OpenAI Docs、Context7、GitHub 四项预设，也可添加自定义连接。前两项直接添加；Context7 填 API Key，GitHub 填 PAT。预设保存后自动获取工具，失败可在连接详情重试。选择工具后开启 MCP 共享。客户端使用 `http://<手机地址>:8318/mcp/<连接ID>` 和 MCP 访问密钥；它与模型 `/v1` 地址是两个入口。操作与兼容范围见 [MCP 文档](docs/mcp-roadmap.md)；手机端 GitHub PAT 配置及工具执行分工见 [在手机上使用 MCP](docs/android-mcp.md)。
@@ -70,7 +72,7 @@ source /workspace/toolchains/pathpilot-env.sh
 
 手动构建在 **Actions → Android ARM64 → Run workflow** 中执行。保持 `publish_prerelease=false` 只构建；需要发布时选择 `main` 并启用该选项。工作流先完成验证，再从同一次构建产物创建 GitHub 预发布版，标签自动使用 `v<APK版本>`，例如 `v0.0.2+a1b2c3d`。
 
-还可在 Actions 手动运行 **Codex and MCP emulator tests**，验证登录与 MCP 共 7 项设备用例并导出实际截图。
+还可在 Actions 手动运行 **Android emulator tests**，验证登录、MCP 与 mDNS 共 8 项设备用例并导出实际截图。
 
 应用版本采用 `0.0.x+<实际提交前7位>`，每次新版本只递增第三段，例如 `0.0.3` → `0.0.4`。基础版本和 Android `versionCode` 统一维护在 [version.properties](version.properties)，产物名包含同一版本，例如 `PathPilot-0.0.4+a1b2c3d-arm64.apk`。版本规则与提交要求见 [贡献指南](CONTRIBUTING.md)。交付与验证记录见 [项目状态](docs/project-status.md) 和 [验证记录](docs/validation.md)。
 

@@ -14,18 +14,19 @@ import androidx.compose.ui.unit.dp
 import dev.pathpilot.app.runtime.LocalAddressKind
 import dev.pathpilot.app.runtime.RuntimeState
 import dev.pathpilot.app.runtime.RequestHistoryState
+import dev.pathpilot.app.settings.MdnsSettings
 import dev.pathpilot.app.ui.icons.PathPilotIcons
 import dev.pathpilot.core.*
 
 @Composable internal fun SharingScreen(
-    config: RouterConfig, runtime: RuntimeState, sessions: Set<String>, saving: Boolean, notificationPending: Boolean,
+    config: RouterConfig, runtime: RuntimeState, sessions: Set<String>, saving: Boolean, notificationPending: Boolean, mdns: MdnsSettings,
     onSharingChange: (Boolean) -> Unit, onProviders: () -> Unit, onRoutes: () -> Unit, onCopy: (String, String) -> Unit,
     history: RequestHistoryState, onRequests: () -> Unit, onRequest: (RequestEvent) -> Unit,
 ) {
     val strings = LocalResources.current
     val snapshot = rememberSharingAddresses(runtime.running, runtime.stopping, runtime.addresses, runtime.addressWarning)
     val addressPort = if (runtime.running || runtime.stopping) runtime.port else config.port
-    var onThisDevice by rememberSaveable { mutableStateOf(true) }
+    var onThisDevice by rememberSaveable { mutableStateOf(!mdns.enabled) }
     val enabledProviders = config.providers.filter { it.enabled }
     val enabledRoutes = config.routes.filter { it.enabled }
     val ready = enabledRoutes.any { route -> enabledProviders.any { p ->
@@ -58,7 +59,7 @@ import dev.pathpilot.core.*
             )
         }
         runtime.lastError?.let { message -> item { Text(strings.localize(message), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
-        item { SharingAddresses(snapshot, addressPort,
+        item { SharingAddresses(snapshot, addressPort, mdns, runtime.running,
             onThisDevice, { onThisDevice = it }, onCopy) }
         item {
             OutlinedCard {

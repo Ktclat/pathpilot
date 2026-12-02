@@ -313,6 +313,7 @@ private fun McpConnectionDetails(
     onCopy: (String, Boolean) -> Unit, onAllowed: (Set<String>?) -> Unit,
 ) {
     val strings = LocalResources.current
+    val preferences by store.preferences.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (fetchOnOpen) {
         if (connection.enabled) 2 else 3
@@ -356,7 +357,7 @@ private fun McpConnectionDetails(
         item { McpSharingControl(runtime, notificationPending, sharingEnabled, onSharing) }
         if (!connection.enabled) item { Text(stringResource(R.string.mcp_disabled), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { McpAccessCard(connection.id, settings.port, settings.accessKey, runtime, onCopy) }
+        item { McpAccessCard(connection.id, settings.port, settings.accessKey, runtime, preferences.mdns, onCopy) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -121,6 +121,9 @@ internal fun SettingsScreen(store: AppStore, onMessage: (String) -> Unit) {
                 HorizontalDivider()
                 SettingsRow(stringResource(R.string.settings_proxy), proxyLabel(config.outboundProxy), editable) { dialog = "proxy" }
                 HorizontalDivider()
+                SettingsRow(stringResource(R.string.mdns_title),
+                    if (preferences.mdns.enabled) preferences.mdns.domain else stringResource(R.string.ui_off), editable) { dialog = "mdns" }
+                HorizontalDivider()
                 SettingsRow(stringResource(R.string.settings_rotate_key), enabled = editable) { dialog = "rotate" }
             }
         }
@@ -156,6 +159,9 @@ internal fun SettingsScreen(store: AppStore, onMessage: (String) -> Unit) {
         }
         "port" -> PortDialog(config.port, !editable, { dialog = null }) { port -> save({ store.updateConfig { it.copy(port = port) } }) }
         "proxy" -> ProxyDialog(config.outboundProxy, !editable, { dialog = null }) { proxy -> save({ store.updateConfig { it.copy(outboundProxy = proxy) } }) }
+        "mdns" -> MdnsDialog(preferences.mdns, !editable, { dialog = null }) { mdns ->
+            save({ store.setPreferences(preferences.copy(mdns = mdns)) })
+        }
         "rotate" -> AlertDialog(onDismissRequest = { if (editable) dialog = null }, title = { Text(stringResource(R.string.settings_rotate_title)) },
             text = { Text(stringResource(R.string.settings_rotate_body)) },
             confirmButton = { TextButton(enabled = editable, onClick = { save({ store.updateConfig { it.copy(accessKey = AccessKeys.generate()) } }) {
@@ -173,6 +179,33 @@ internal fun SettingsScreen(store: AppStore, onMessage: (String) -> Unit) {
     BackupDialogs(backupState, backup, sharingActive, storageError != null)
     error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text(stringResource(R.string.settings_error_title)) },
         text = { Text(strings.localize(message)) }, confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(R.string.settings_close)) } }) }
+}
+
+@Composable private fun MdnsDialog(current: MdnsSettings, saving: Boolean, onDismiss: () -> Unit, onSave: (MdnsSettings) -> Unit) {
+    var enabled by rememberSaveable { mutableStateOf(current.enabled) }
+    var name by rememberSaveable { mutableStateOf(current.hostname) }
+    val hostname = MdnsSettings.parseHostname(name)
+    AlertDialog(onDismissRequest = { if (!saving) onDismiss() }, title = { Text(stringResource(R.string.mdns_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().toggleable(enabled, !saving, Role.Switch) { enabled = it }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mdns_enable), Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = null, enabled = !saving)
+                }
+                OutlinedTextField(name, { name = it }, enabled = !saving, singleLine = true,
+                    label = { Text(stringResource(R.string.mdns_hostname)) },
+                    suffix = { if (!name.trim().endsWith(".local", ignoreCase = true)) Text(".local") },
+                    isError = hostname == null,
+                    supportingText = if (hostname == null) ({ Text(stringResource(R.string.mdns_hostname_invalid)) }) else null)
+            }
+        }, confirmButton = {
+            TextButton(enabled = !saving && hostname != null, onClick = { onSave(MdnsSettings(enabled, requireNotNull(hostname))) }) {
+                Text(stringResource(R.string.settings_save))
+            }
+        }, dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) }
+        })
 }
 
 @Composable private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {

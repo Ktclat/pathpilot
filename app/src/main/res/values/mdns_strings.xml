@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mdns_title">Local domain (mDNS)</string>
+    <string name="mdns_enable">Advertise local domain</string>
+    <string name="mdns_hostname">Hostname</string>
+    <string name="mdns_hostname_invalid">Use 1–63 letters, digits or hyphens. Start and end with a letter or digit.</string>
+    <string name="mdns_start_sharing">Available when sharing is on.</string>
+    <string name="mdns_conflict">Hostname in use. Change it in Settings or use an IP address.</string>
+    <string name="mdns_unavailable">Local domain unavailable. Use an IP address.</string>
+</resources>

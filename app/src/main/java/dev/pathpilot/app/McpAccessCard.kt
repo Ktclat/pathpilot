@@ -12,10 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.pathpilot.app.runtime.*
+import dev.pathpilot.app.settings.MdnsSettings
 
 @Composable
-internal fun McpAccessCard(connectionId: String, port: Int, accessKey: String, runtime: McpRuntimeState, onCopy: (String, Boolean) -> Unit) {
-    var onThisDevice by rememberSaveable { mutableStateOf(true) }
+internal fun McpAccessCard(connectionId: String, port: Int, accessKey: String, runtime: McpRuntimeState,
+    mdns: MdnsSettings, onCopy: (String, Boolean) -> Unit) {
+    var onThisDevice by rememberSaveable { mutableStateOf(!mdns.enabled) }
     val snapshot = rememberSharingAddresses(runtime.running, runtime.stopping, runtime.addresses, runtime.addressWarning)
     val addressPort = if (runtime.running || runtime.stopping) runtime.port else port
     OutlinedCard {
@@ -23,7 +25,7 @@ internal fun McpAccessCard(connectionId: String, port: Int, accessKey: String, r
             val addressLabel = stringResource(R.string.mcp_endpoint)
             Text(addressLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SharingAddressSelector(snapshot, addressPort, "/mcp/$connectionId", onThisDevice, { onThisDevice = it },
-                addressLabel, onCopy = { _, value -> onCopy(value, false) })
+                addressLabel, onCopy = { _, value -> onCopy(value, false) }, mdns, MdnsEndpoint.MCP, runtime.running)
             HorizontalDivider()
             Text(stringResource(R.string.ui_access_key), style = MaterialTheme.typography.titleMedium)
             AccessKeyRow(accessKey, onCopy = { onCopy(it, true) })

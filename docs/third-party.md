@@ -7,6 +7,7 @@
 | 依赖 | 许可证 | 用途 |
 | --- | --- | --- |
 | Kotlin 标准库、kotlinx.coroutines、kotlinx.serialization | Apache-2.0 | 语言、异步和 JSON |
+| [JmDNS](https://github.com/jmdns/jmdns) | Apache-2.0 | 局域网 mDNS 与 DNS-SD |
 | AndroidX / Jetpack Compose / Material 3 | Apache-2.0 | 原生 UI 与生命周期 |
 | OkHttp / Okio | Apache-2.0 | HTTPS、SSE 与网络流 |
 | NanoHTTPD 2.3.1 | BSD-3-Clause | 手机内嵌 HTTP 服务 |

@@ -13,10 +13,13 @@ import androidx.compose.ui.unit.dp
 import dev.pathpilot.app.runtime.LocalAddress
 import dev.pathpilot.app.runtime.LocalAddressKind
 import dev.pathpilot.app.runtime.LocalAddressSnapshot
+import dev.pathpilot.app.runtime.MdnsEndpoint
+import dev.pathpilot.app.settings.MdnsSettings
 import dev.pathpilot.app.ui.icons.PathPilotIcons
 
 @Composable internal fun SharingAddresses(
-    snapshot: LocalAddressSnapshot?, port: Int, onThisDevice: Boolean, onDeviceChange: (Boolean) -> Unit,
+    snapshot: LocalAddressSnapshot?, port: Int, mdns: MdnsSettings, running: Boolean,
+    onThisDevice: Boolean, onDeviceChange: (Boolean) -> Unit,
     onCopy: (String, String) -> Unit,
 ) {
     val strings = LocalResources.current
@@ -27,7 +30,7 @@ import dev.pathpilot.app.ui.icons.PathPilotIcons
             Text(strings.getString(R.string.ui_api_address), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             SharingAddressSelector(snapshot, port, "/v1", onThisDevice, onDeviceChange,
-                strings.getString(R.string.ui_api_address), onCopy) { baseUrl ->
+                strings.getString(R.string.ui_api_address), onCopy, mdns, MdnsEndpoint.MODELS, running) { baseUrl ->
                 TextButton(onClick = { showGuide = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
                     Text(strings.getString(R.string.ui_openai_connection_guide))
                     Spacer(Modifier.width(4.dp))

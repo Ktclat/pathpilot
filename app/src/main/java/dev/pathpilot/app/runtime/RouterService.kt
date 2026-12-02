@@ -86,6 +86,7 @@ class RouterService : Service() {
             var wakeLock: PowerManager.WakeLock? = null
             var wifiLock: WifiManager.WifiLock? = null
             var terminalError: String? = null
+            val mdns = LocalMdnsManager.get(this@RouterService)
             try {
                 val store = AppStore.get(this@RouterService)
                 currentCoroutineContext().ensureActive()
@@ -126,6 +127,7 @@ class RouterService : Service() {
                     logFailure("optional Wi-Fi lock", error)
                 }
                 var addresses = LocalAddresses.discover(this@RouterService)
+                mdns.update(MdnsEndpoint.MODELS, config.port, store.preferences.value.mdns, addresses)
                 withContext(Dispatchers.Main.immediate) {
                     if (!RouterRuntime.started(config.port, addresses)) throw CancellationException("Sharing was stopped during startup")
                     updateNotification(config.port, addresses)
@@ -133,6 +135,7 @@ class RouterService : Service() {
                 while (isActive) {
                     delay(5_000)
                     val updated = LocalAddresses.discover(this@RouterService)
+                    mdns.update(MdnsEndpoint.MODELS, config.port, store.preferences.value.mdns, updated)
                     if (updated != addresses) {
                         addresses = updated
                         withContext(Dispatchers.Main.immediate) {
@@ -155,7 +158,9 @@ class RouterService : Service() {
                 // AND Android destroys its Service. A new owner cannot claim the same port early.
                 releaseRouterResources(
                     markStopping = { withContext(Dispatchers.Main.immediate) { RouterRuntime.stopping() }; Unit },
-                    stopServer = { server?.stop() },
+                    stopServer = {
+                        try { server?.stop() } finally { mdns.stop(MdnsEndpoint.MODELS) }
+                    },
                     releaseWifiLock = { wifiLock?.let { if (it.isHeld) it.release() } },
                     releaseWakeLock = { wakeLock?.let { if (it.isHeld) it.release() } },
                     onReleased = { error ->

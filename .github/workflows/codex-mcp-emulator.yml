@@ -1,8 +1,8 @@
-name: Codex and MCP emulator tests
+name: Android emulator tests
 
 on:
   push:
-    branches: [qa/codex-auth-recovery]
+    branches: [qa/android-emulator]
     paths:
       - '.github/workflows/codex-mcp-emulator.yml'
       - 'app/**'
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   android-test:
-    if: github.ref == 'refs/heads/qa/codex-auth-recovery' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/heads/qa/android-emulator' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -49,7 +49,7 @@ jobs:
               'started_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'runner': 'ubuntu-24.04',
               'device': 'Android 15 / API 35, default x86_64, KVM',
-              'expected_tests': 7,
+              'expected_tests': 8,
               'fixtures': 'Local authorization fixtures, loopback MCP HTTP and Android SQLite; no real accounts.',
               'apk_role': 'Isolated io.github.ktclat.pathpilot.capture screenshot package, not the ARM64 distribution APK.',
           }
@@ -93,7 +93,7 @@ jobs:
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$EVIDENCE_DIRECTORY/apk-sha256.txt"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk \
             > "$EVIDENCE_DIRECTORY/apk-badging.txt"
-      - name: Run all seven tests and collect device evidence
+      - name: Run emulator tests and collect device evidence
         shell: bash
         run: |
           set -euo pipefail
@@ -190,6 +190,7 @@ jobs:
           run_class dev.pathpilot.app.ui.providers.CodexLoginFlowTest codex-login
           run_class dev.pathpilot.app.ui.settings.McpFlowTest mcp-ui
           run_class dev.pathpilot.app.runtime.McpCallHistoryStoreTest mcp-sqlite
+          run_class dev.pathpilot.app.ui.settings.MdnsFlowTest mdns-ui
       - name: Count test outcomes without hiding failures
         if: always() && steps.evidence.outcome == 'success'
         shell: bash
@@ -198,9 +199,9 @@ jobs:
           import json, os, re
           from pathlib import Path
           evidence = Path(os.environ['EVIDENCE_DIRECTORY'])
-          suites = [('codex-login', 3), ('mcp-ui', 1), ('mcp-sqlite', 3)]
+          suites = [('codex-login', 3), ('mcp-ui', 1), ('mcp-sqlite', 3), ('mdns-ui', 1)]
           results = []
-          totals = {'expected': 7, 'passed': 0, 'failed': 0, 'skipped': 0, 'not_finished': 0}
+          totals = {'expected': 8, 'passed': 0, 'failed': 0, 'skipped': 0, 'not_finished': 0}
           success = True
           for label, expected in suites:
               log = evidence / f'{label}-instrumentation.txt'
@@ -236,7 +237,7 @@ jobs:
           report = {'source_commit': os.environ['SOURCE_SHA'], 'success': success,
                     'totals': totals, 'suites': results}
           (evidence / 'test-results.json').write_text(json.dumps(report, indent=2) + '\n')
-          lines = ['# Codex and MCP emulator results', '',
+          lines = ['# Android emulator results', '',
                    f"Source: `{os.environ['SOURCE_SHA']}`", '',
                    'Local fixtures only; no real account authorization.', '',
                    '| Suite | Expected | Passed | Failed | Skipped | Not finished |',
@@ -254,11 +255,11 @@ jobs:
           raise SystemExit(0 if success else 1)
           PY
       - name: Commit evidence to the unchanged QA source branch
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/qa/codex-auth-recovery' && steps.evidence.outcome == 'success'
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-emulator' && steps.evidence.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
-          branch=qa/codex-auth-recovery
+          branch=qa/android-emulator
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git fetch origin "refs/heads/$branch:refs/remotes/origin/$branch"
           if [[ "$(git rev-parse "refs/remotes/origin/$branch")" != "$SOURCE_SHA" ]]; then
@@ -271,7 +272,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- "$destination"
-          git commit -m 'test: capture Codex and MCP emulator evidence [skip ci]'
+          git commit -m 'test: capture Android emulator evidence [skip ci]'
           # A regular push fails if the branch advances between fetch and push.
           git push origin "HEAD:refs/heads/$branch"
           echo "Evidence committed to $branch at $(git rev-parse HEAD): $destination" >> "$GITHUB_STEP_SUMMARY"

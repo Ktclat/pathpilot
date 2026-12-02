@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mdns_title">局域网域名（mDNS）</string>
+    <string name="mdns_enable">启用局域网域名</string>
+    <string name="mdns_hostname">主机名</string>
+    <string name="mdns_hostname_invalid">使用 1–63 个英文字母、数字或连字符，首尾为字母或数字。</string>
+    <string name="mdns_start_sharing">开启共享后可用。</string>
+    <string name="mdns_conflict">域名已被占用。可在设置中更改主机名，或使用 IP 地址。</string>
+    <string name="mdns_unavailable">域名暂不可用，请使用 IP 地址。</string>
+</resources>

@@ -15,11 +15,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.pathpilot.app.runtime.LocalAddress
 import dev.pathpilot.app.runtime.LocalAddressKind
 import dev.pathpilot.app.runtime.LocalAddressSnapshot
 import dev.pathpilot.app.runtime.LocalAddresses
+import dev.pathpilot.app.runtime.LocalMdnsManager
+import dev.pathpilot.app.runtime.MdnsEndpoint
+import dev.pathpilot.app.runtime.MdnsIssue
+import dev.pathpilot.app.settings.MdnsSettings
 import dev.pathpilot.app.ui.i18n.localize
 import dev.pathpilot.app.ui.icons.PathPilotIcons
 import kotlinx.coroutines.Dispatchers
@@ -109,19 +114,30 @@ internal fun SharingAddressSelector(
     onDeviceChange: (Boolean) -> Unit,
     addressLabel: String,
     onCopy: (String, String) -> Unit,
+    mdns: MdnsSettings,
+    endpoint: MdnsEndpoint,
+    running: Boolean,
     footer: @Composable (String?) -> Unit = {},
 ) {
     val strings = LocalResources.current
+    val context = LocalContext.current
+    val advertisement by remember(context) { LocalMdnsManager.get(context).state }.collectAsStateWithLifecycle()
+    val domain = if (mdns.enabled) {
+        if (!running) mdns.domain
+        else advertisement.domain?.takeIf { it == mdns.domain && endpoint in advertisement.endpoints }
+    } else null
     val local = snapshot?.addresses.orEmpty().filter {
         it.kind != LocalAddressKind.VPN && it.kind != LocalAddressKind.CELLULAR
     }
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
-    val selected = local.find { it.key() == selectedKey } ?: local.firstOrNull()
-    val url = if (onThisDevice) "http://127.0.0.1:$port$path" else selected?.let { "http://${it.ip}:$port$path" }
-    LaunchedEffect(local) {
-        if (local.none { it.key() == selectedKey }) selectedKey = local.firstOrNull()?.key()
-        if (local.size < 2) choosing = false
+    val selected = local.find { it.key() == selectedKey } ?: if (domain == null) local.firstOrNull() else null
+    val host = if (onThisDevice) "127.0.0.1" else selected?.ip ?: domain
+    val url = host?.let { "http://$it:$port$path" }
+    val count = local.size + if (domain == null) 0 else 1
+    LaunchedEffect(local, count) {
+        if (local.none { it.key() == selectedKey }) selectedKey = null
+        if (count < 2) choosing = false
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -138,21 +154,32 @@ internal fun SharingAddressSelector(
             snapshot?.warning?.let {
                 Text(strings.localize(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            if (selected == null) Text(
+            if (running && mdns.enabled && domain == null && advertisement.issue != null) {
+                Text(stringResource(if (advertisement.issue == MdnsIssue.CONFLICT) R.string.mdns_conflict else R.string.mdns_unavailable),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (host == null) Text(
                 stringResource(if (snapshot == null) R.string.ui_reading_addresses else R.string.ui_connect_network),
                 Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             ) else Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(selected.label(strings), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Text(selected?.label(strings) ?: stringResource(R.string.mdns_title), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (local.size > 1) Box {
+                if (count > 1) Box {
                     TextButton(onClick = { choosing = true }) {
-                        Text(stringResource(R.string.ui_address_count, local.size))
+                        Text(stringResource(R.string.ui_address_count, count))
                         Icon(PathPilotIcons.ExpandMore, null, Modifier.size(18.dp))
                     }
                     DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                         Text(stringResource(R.string.ui_choose_client_network), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (domain != null) DropdownMenuItem(
+                            text = { Text(domain, fontFamily = FontFamily.Monospace) },
+                            onClick = { selectedKey = null; choosing = false },
+                            trailingIcon = if (selected == null) { {
+                                Icon(PathPilotIcons.Check, stringResource(R.string.ui_current_address), Modifier.size(20.dp))
+                            } } else null,
+                        )
                         local.forEach { address ->
                             DropdownMenuItem(text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,6 +196,10 @@ internal fun SharingAddressSelector(
             }
         }
         url?.let { UrlRow(it, addressLabel, onCopy) }
+        if (!running && !onThisDevice && domain != null && selected == null) {
+            Text(stringResource(R.string.mdns_start_sharing), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         footer(url)
     }
 }
