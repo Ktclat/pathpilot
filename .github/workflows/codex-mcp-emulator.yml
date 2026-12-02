@@ -51,7 +51,7 @@ jobs:
               'device': 'Android 15 / API 35, default x86_64, KVM',
               'expected_tests': 7,
               'fixtures': 'Local authorization fixtures, loopback MCP HTTP and Android SQLite; no real accounts.',
-              'apk_role': 'Isolated dev.pathpilot.app.capture screenshot package, not the ARM64 distribution APK.',
+              'apk_role': 'Isolated io.github.ktclat.pathpilot.capture screenshot package, not the ARM64 distribution APK.',
           }
           destination = Path(os.environ['EVIDENCE_DIRECTORY'])
           (destination / 'metadata.json').write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
@@ -112,14 +112,14 @@ jobs:
             timeout 20 "$adb" -s emulator-5554 logcat -b crash -d > "$ev/logcat-crash.txt" 2>&1
             timeout 20 "$adb" -s emulator-5554 shell dumpsys activity lastanr > "$ev/last-anr.txt" 2>&1
             timeout 20 "$adb" -s emulator-5554 exec-out screencap -p > "$ev/screenshots/final-screen.png"
-            timeout 30 "$adb" -s emulator-5554 exec-out run-as dev.pathpilot.app.capture \
+            timeout 30 "$adb" -s emulator-5554 exec-out run-as io.github.ktclat.pathpilot.capture \
               tar -cf - files/settings-e2e > "$RUNNER_TEMP/pathpilot-settings-internal.tar" 2> "$ev/internal-capture.txt"
             if [[ $? == 0 ]]; then
               tar -xf "$RUNNER_TEMP/pathpilot-settings-internal.tar" -C "$ev/screenshots/internal" --strip-components=2 \
                 >> "$ev/internal-capture.txt" 2>&1
             fi
             timeout 30 "$adb" -s emulator-5554 pull \
-              /sdcard/Android/data/dev.pathpilot.app.capture/files/settings-e2e "$ev/screenshots/external/" \
+              /sdcard/Android/data/io.github.ktclat.pathpilot.capture/files/settings-e2e "$ev/screenshots/external/" \
               > "$ev/external-capture.txt" 2>&1
             printf '%s\n' "$original_status" > "$ev/device-step-exit-code.txt"
             if [[ -n "$emulator" ]] && kill -0 "$emulator" 2>/dev/null; then
@@ -167,7 +167,7 @@ jobs:
             -a android.intent.action.VIEW -d http://127.0.0.1/ > "$ev/browser-handler.txt"
           "$adb" -s emulator-5554 install app/build/outputs/apk/debug/app-debug.apk
           "$adb" -s emulator-5554 install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          "$adb" -s emulator-5554 shell pm grant dev.pathpilot.app.capture android.permission.POST_NOTIFICATIONS
+          "$adb" -s emulator-5554 shell pm grant io.github.ktclat.pathpilot.capture android.permission.POST_NOTIFICATIONS
           browser_component="$(tail -n 1 "$ev/browser-handler.txt" | tr -d '\r')"
           if [[ "$browser_component" == */* ]]; then
             # Warm the existing system browser; the test still opens its own loopback page through ACTION_VIEW.
@@ -177,10 +177,10 @@ jobs:
           fi
           run_class() {
             local cls="$1" label="$2" rc=0
-            timeout 10 "$adb" -s emulator-5554 shell am force-stop dev.pathpilot.app.capture \
+            timeout 10 "$adb" -s emulator-5554 shell am force-stop io.github.ktclat.pathpilot.capture \
               > "$ev/$label-before.txt" 2>&1 || true
             timeout 540 "$adb" -s emulator-5554 shell am instrument -w -r -e class "$cls" \
-              dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner \
+              io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner \
               > "$ev/$label-instrumentation.txt" 2>&1 || rc=$?
             printf '%s\n' "$rc" > "$ev/$label-exit-code.txt"
             cat "$ev/$label-instrumentation.txt"

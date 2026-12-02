@@ -18,7 +18,8 @@ with zipfile.ZipFile(apk) as archive:
 
 aapt = pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools/36.0.0/aapt'
 badging = subprocess.check_output([str(aapt), 'dump', 'badging', str(apk)], text=True)
-if not re.search(r"^package: name='dev\.pathpilot\.app' ", badging, re.MULTILINE):
+package_name = 'io.github.ktclat.pathpilot'
+if not re.search(rf"^package: name='{re.escape(package_name)}' ", badging, re.MULTILINE):
     raise SystemExit('Unexpected package identity: refusing screenshot or unrelated APK')
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -34,4 +35,4 @@ if not version_name or version_name.group(1) != expected_name:
     raise SystemExit(f'APK version must match current source: {expected_name}')
 if not version_code or int(version_code.group(1)) != int(properties['versionCode']):
     raise SystemExit(f"APK versionCode must match version.properties: {properties['versionCode']}")
-print(f'Verified: dev.pathpilot.app, {expected_name}, ARM64 only, ZIP intact')
+print(f'Verified: {package_name}, {expected_name}, ARM64 only, ZIP intact')

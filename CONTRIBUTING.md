@@ -9,11 +9,10 @@
 代码变更完成后，按影响范围执行仓库检查：
 
 ```sh
-./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
-python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
+./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug
 ```
 
-同时验证 APK 签名；工作流变更使用 `actionlint` 检查。协议改动优先覆盖真实回环 HTTP 请求、响应和取消行为，Android 持久化或导航行为使用相应设备测试。已通过的检查仅在后续改动或新发现影响结论时重跑。
+正式 APK 由主线 Actions 签名并校验。工作流变更使用 `actionlint` 检查。协议改动优先覆盖真实回环 HTTP 请求、响应和取消行为，Android 持久化或导航行为使用相应设备测试。已通过的检查仅在后续改动或新发现影响结论时重跑。
 
 ## UI 变更与截图
 
@@ -25,7 +24,7 @@ python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
 ./gradlew --no-daemon -PuiCapture=true :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-包名为 `dev.pathpilot.app.capture`，与常规 ARM64 应用分开。构建截图包前先另存常规 APK；相同输出路径会被后续构建覆盖。设备流程与命令见 [Android 测试说明](app/src/androidTest/README.md)。
+截图包使用 `io.github.ktclat.pathpilot.capture`，输出在 debug 目录。设备流程与命令见 [Android 测试说明](app/src/androidTest/README.md)。
 
 截图和验证记录放在 `artifacts/screenshots/<版本或批次>/`，记录源码提交、APK SHA-256、系统版本、屏幕密度、字体大小和逐例结果。失败日志与图片保留，重试另开批次。模拟数据需在记录中说明，不能描述为真实账号验证。测试后恢复设备设置并清理隔离包数据。
 
@@ -42,7 +41,7 @@ python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
 
 发布 APK 应从已提交的源码构建；本地未提交工作树的提交后缀只标识其基线。APK、校验文件和发布标签必须对应同一次成功构建，不能用旧 APK 搭配新提交说明。
 
-持续覆盖安装要求同一签名密钥和递增的 `versionCode`。当前工作流生成 debug 签名开发包；使用临时 Runner 密钥的产物可能无法覆盖前一版本，正式持续分发需配置长期签名。
+覆盖安装要求包名 `io.github.ktclat.pathpilot`、同一签名证书和递增的 `versionCode`。Actions 仅从 `KEYSTORE_BASE64` 和 `KEYSTORE_PASSWORD` 获取签名材料。Gradle 使用临时 PKCS12 文件，别名固定为 `release`，两个密码相同。发布步骤校验证书、RSA 4096 位密钥及 API 26 兼容的 APK v2/v3 签名。
 
 ## 提交与交付
 

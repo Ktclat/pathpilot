@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_prerelease:
-        description: '构建验证成功后发布开发预发布版（debug 签名）'
+        description: '构建并验证正式签名的 APK 后发布预发布版'
         required: true
         type: boolean
         default: false
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    name: Test, lint and build ARM64
+    name: Test, lint and sign ARM64
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -37,36 +37,68 @@ jobs:
       - name: Prepare pinned Android SDK
         run: bash scripts/setup-ci-android.sh
       - uses: gradle/actions/setup-gradle@v4
-      - name: Test, build and lint
-        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
-      - name: Verify and package ARM64 APK
+      - name: Test and lint
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug
+      - name: Build and verify signed ARM64 APK
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         id: package
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          : "${KEYSTORE_BASE64:?Repository Secret KEYSTORE_BASE64 is required}"
+          : "${KEYSTORE_PASSWORD:?Repository Secret KEYSTORE_PASSWORD is required}"
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/pathpilot-signing.XXXXXX")"
+          export KEYSTORE_FILE="$signing_dir/release.p12"
+          trap 'rm -f -- "$KEYSTORE_FILE"; rmdir -- "$signing_dir"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          unset KEYSTORE_BASE64
+
+          keystore_args=(-storetype PKCS12 -keystore "$KEYSTORE_FILE" -storepass:env KEYSTORE_PASSWORD -alias release)
+          certificate="$(keytool -J-Duser.language=en -J-Duser.country=US -list -v "${keystore_args[@]}")"
+          if ! grep -Fxq 'Signature algorithm name: SHA256withRSA' <<< "$certificate"; then
+            echo 'Expected a SHA256withRSA certificate for the release alias.' >&2
+            exit 1
+          fi
+          expected_signer="$(keytool -exportcert "${keystore_args[@]}" | sha256sum | cut -d ' ' -f 1)"
+          ./gradlew --no-daemon --no-configuration-cache :app:assembleRelease
+
           sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          "$sdk_tools/apksigner" verify --verbose "$apk"
+          apk=app/build/outputs/apk/release/app-release.apk
+          signature="$("$sdk_tools/apksigner" verify --verbose --print-certs "$apk")"
+          for expected in 'Number of signers: 1' 'Signer #1 key algorithm: RSA' 'Signer #1 key size (bits): 4096' \
+              "Signer #1 certificate SHA-256 digest: $expected_signer" \
+              'Verified using v2 scheme (APK Signature Scheme v2): true' \
+              'Verified using v3 scheme (APK Signature Scheme v3): true'; do
+            if ! grep -Fxq "$expected" <<< "$signature"; then
+              echo 'APK signature does not match the expected release certificate or signing schemes.' >&2
+              exit 1
+            fi
+          done
           badging="$($sdk_tools/aapt dump badging "$apk")"
           version="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging" | head -n1)"
           test -n "$version"
           commit="$(git rev-parse --verify HEAD)"
           python3 scripts/verify-apk.py "$apk"
           mkdir -p dist
-          cp "$apk" "dist/PathPilot-${version}-arm64-debug.apk"
+          cp "$apk" "dist/PathPilot-${version}-arm64.apk"
           (cd dist && sha256sum ./*.apk > SHA256SUMS.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           {
-            echo "### ARM64 development build"
+            echo "### ARM64 release APK"
             echo "Version: $version"
             echo "Commit: $commit"
-            echo "APK signature and arm64-v8a-only packaging verified."
-            echo 'Debug signing: this artifact is for development testing.'
+            echo "APK v2/v3 signatures and arm64-v8a-only packaging verified."
+            printf 'Signing certificate SHA-256: %s\n' "$expected_signer"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: steps.package.outcome == 'success'
         with:
-          name: PathPilot-arm64-debug
+          name: PathPilot-arm64
           path: dist/
           if-no-files-found: error
           retention-days: 30
@@ -85,7 +117,7 @@ jobs:
   publish:
     name: Publish development prerelease
     needs: build
-    if: (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_prerelease) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -104,7 +136,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: PathPilot-arm64-debug
+          name: PathPilot-arm64
           path: dist
       - name: Validate release request
         shell: bash
@@ -145,14 +177,14 @@ jobs:
           - 本次 Actions 已通过核心测试、Android Lint、APK 签名和 ARM64 架构检查。
           - APK 和 SHA256SUMS.txt 来自同一次成功构建，提交：${BUILD_SHA}。
 
-          APK 使用 debug 签名。签名密钥与已安装版本不同时需卸载重装，请先导出备份。连续分发需配置固定签名密钥。
+          APK 包名为 io.github.ktclat.pathpilot，使用仓库配置的 Release 密钥签名。旧包名 dev.pathpilot.app 的版本可先导出备份，再在新 App 中导入。
           测试范围、模拟器截图和待验证项见仓库 docs/validation.md。
           EOF_NOTES
           tag_options=()
           if [[ "$BUILD_REF" == refs/tags/* ]]; then tag_options+=(--verify-tag); fi
           gh release create "$RELEASE_TAG" --target "$BUILD_SHA" --draft --prerelease "${tag_options[@]}" \
-            --title "PathPilot $RELEASE_TAG (ARM64 development preview)" \
+            --title "PathPilot $RELEASE_TAG (ARM64)" \
             --notes-file release-notes.md \
-            dist/PathPilot-*-arm64-debug.apk dist/SHA256SUMS.txt
+            dist/PathPilot-*-arm64.apk dist/SHA256SUMS.txt
           gh release edit "$RELEASE_TAG" --draft=false --prerelease
           echo "Release: https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"

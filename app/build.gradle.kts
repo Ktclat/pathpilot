@@ -21,6 +21,8 @@ require(Regex("""0\.0\.(0|[1-9][0-9]*)""").matches(baseVersion)) {
 
 // Isolated emulator-only UI capture build; normal APKs target ARM64 exclusively.
 val uiCapture = providers.gradleProperty("uiCapture").map(String::toBoolean).getOrElse(false)
+val releaseKeystore = providers.environmentVariable("KEYSTORE_FILE")
+val releasePassword = providers.environmentVariable("KEYSTORE_PASSWORD")
 if (uiCapture) {
     gradle.taskGraph.whenReady {
         require(allTasks.none { it.name.contains("Release", ignoreCase = true) }) {
@@ -33,7 +35,7 @@ android {
     compileSdk = 37
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "dev.pathpilot.app"
+        applicationId = "io.github.ktclat.pathpilot"
         minSdk = 26
         targetSdk = 35
         versionCode = appVersion.getProperty("versionCode").toInt()
@@ -41,9 +43,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += if (uiCapture) "x86_64" else "arm64-v8a" }
     }
+    signingConfigs {
+        create("release") {
+            storeFile = releaseKeystore.orNull?.let { file(it) }
+            storeType = "PKCS12"
+            keyAlias = "release"
+            storePassword = releasePassword.orNull
+            keyPassword = storePassword
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
     buildTypes {
         debug {
             if (uiCapture) applicationIdSuffix = ".capture"
+        }
+        release {
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures { compose = true; buildConfig = true }

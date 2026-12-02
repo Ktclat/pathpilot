@@ -23,7 +23,9 @@
 
 ## 开始使用
 
-从 [GitHub Actions](https://github.com/Ktclat/pathpilot/actions/workflows/android.yml) 下载成功构建的 `PathPilot-arm64-debug` 产物，或从 [Releases](https://github.com/Ktclat/pathpilot/releases) 下载已发布的 APK。
+从 [GitHub Actions](https://github.com/Ktclat/pathpilot/actions/workflows/android.yml) 下载正式签名的 `PathPilot-arm64` 产物，或从 [Releases](https://github.com/Ktclat/pathpilot/releases) 下载已发布的 APK。
+
+从旧包名 `dev.pathpilot.app` 迁移时，先在旧 App 的「设置 → 备份」导出，然后安装 `io.github.ktclat.pathpilot` 并导入。两个包可同时安装。需要恢复旧端口及共享密钥时，在导入预览中选择恢复连接设置，再停止旧 App 的共享。此后同包名、同签名且版本码递增的 APK 可覆盖安装。
 
 1. 打开「模型」，点击添加供应商，选择 Codex 订阅、DeepSeek 或自定义来源，完成登录或填写 API Key。
 2. 进入供应商，点击「获取模型」并保存所选模型；也可手动添加。该页统一管理供应商配置、共享模型名称和开关。
@@ -53,18 +55,16 @@
 ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
-APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。Gradle、AGP、Kotlin 和依赖版本由仓库固定；CI 使用 [SDK 安装脚本](scripts/setup-ci-android.sh)。Linux 云环境可先运行：
+本地调试 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。Gradle、AGP、Kotlin 和依赖版本由仓库固定，CI 使用 [SDK 安装脚本](scripts/setup-ci-android.sh)。Linux 云环境可先运行：
 
 ```sh
 bash scripts/bootstrap-cloud.sh
 source /workspace/toolchains/pathpilot-env.sh
 ```
 
-本地与 CI 默认生成 debug 签名开发包。持续覆盖安装需要保持相同签名密钥和递增的 `versionCode`；不同云端 Runner 的临时 debug 密钥可能不同。
-
 ## 构建与发布
 
-推送 `main` 或提交 PR 会运行测试、Lint、APK 签名与 ARM64 架构检查。成功构建提供 APK、`SHA256SUMS.txt` 和验证报告。
+推送 `main` 或手动运行主线工作流会生成正式签名的 ARM64 Release APK。工作流使用仓库现有的 `KEYSTORE_BASE64` 和 `KEYSTORE_PASSWORD`，校验 APK 签名、证书、包名、版本和架构，并上传 APK、`SHA256SUMS.txt` 和验证报告。PR 运行测试与 Lint。
 
 独立的 [MCP emulator tests](.github/workflows/mcp-history-emulator.yml) 工作流可手动运行，验证设备上的 SQLite 历史存储和 MCP 页面流程，并保存测试记录与截图。
 
@@ -72,7 +72,7 @@ source /workspace/toolchains/pathpilot-env.sh
 
 还可在 Actions 手动运行 **Codex and MCP emulator tests**，验证登录与 MCP 共 7 项设备用例并导出实际截图。
 
-应用版本采用 `0.0.x+<实际提交前7位>`，每次新版本只递增第三段，例如 `0.0.2` → `0.0.3`。基础版本和 Android `versionCode` 统一维护在 [version.properties](version.properties)，产物名包含同一版本，例如 `PathPilot-0.0.2+a1b2c3d-arm64-debug.apk`。版本规则与提交要求见 [贡献指南](CONTRIBUTING.md)。当前交付、测试结果和待完成项见 [项目状态](docs/project-status.md)，详细证据见 [验证记录](docs/validation.md)。
+应用版本采用 `0.0.x+<实际提交前7位>`，每次新版本只递增第三段，例如 `0.0.3` → `0.0.4`。基础版本和 Android `versionCode` 统一维护在 [version.properties](version.properties)，产物名包含同一版本，例如 `PathPilot-0.0.4+a1b2c3d-arm64.apk`。版本规则与提交要求见 [贡献指南](CONTRIBUTING.md)。交付与验证记录见 [项目状态](docs/project-status.md) 和 [验证记录](docs/validation.md)。
 
 ## 文档
 

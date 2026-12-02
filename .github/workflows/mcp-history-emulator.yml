@@ -98,7 +98,7 @@ jobs:
             local cls="$1" label="$2" count_line="$3"
             local rc=0
             timeout 420 "$adb" -s emulator-5554 shell am instrument -w -r -e class "$cls" \
-              dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner > "$ev/$label.txt" 2>&1 || rc=$?
+              io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner > "$ev/$label.txt" 2>&1 || rc=$?
             cat "$ev/$label.txt"
             if [[ "$rc" != 0 ]] || ! grep -Fx "$count_line" "$ev/$label.txt" ||
                 ! grep -Fx 'INSTRUMENTATION_CODE: -1' "$ev/$label.txt"; then
@@ -108,7 +108,7 @@ jobs:
           }
           run_test dev.pathpilot.app.runtime.McpCallHistoryStoreTest sqlite 'OK (3 tests)'
           run_test dev.pathpilot.app.ui.settings.McpFlowTest ui 'OK (1 test)'
-          "$adb" -s emulator-5554 exec-out run-as dev.pathpilot.app.capture cat files/settings-e2e/13-mcp-history.png > "$ev/13-mcp-history.png"
+          "$adb" -s emulator-5554 exec-out run-as io.github.ktclat.pathpilot.capture cat files/settings-e2e/13-mcp-history.png > "$ev/13-mcp-history.png"
           python3 - "$ev/13-mcp-history.png" <<'PY'
           import sys
           from pathlib import Path

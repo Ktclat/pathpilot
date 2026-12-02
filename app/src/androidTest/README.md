@@ -4,7 +4,7 @@
 
 ## 构建与设备准备
 
-云端模拟器使用独立 `dev.pathpilot.app.capture` 应用和 `dev.pathpilot.app.capture.test` 测试包。`uiCapture=true` 只启用 x86_64 debug 截图构建，常规交付 APK 仍只有 ARM64。截图构建复用 APK 输出目录，开始前先保存已验证的常规 ARM64 APK。
+云端模拟器使用独立 `io.github.ktclat.pathpilot.capture` 应用和 `io.github.ktclat.pathpilot.capture.test` 测试包。`uiCapture=true` 只启用 x86_64 debug 截图构建，常规交付 APK 仍只有 ARM64。截图 APK 输出在 debug 目录，正式 APK 输出在 release 目录。
 
 ```sh
 ./gradlew -PuiCapture=true :app:assembleDebug :app:assembleDebugAndroidTest
@@ -53,7 +53,7 @@ adb shell wm density 320
 adb shell settings put system font_scale 1.0
 adb shell am instrument -w -r -e class \
   'dev.pathpilot.app.ui.settings.SettingsFlowTest#themePaletteDynamicAndLanguageChoicesPersistInTheNativeActivity,dev.pathpilot.app.ui.settings.McpPresetFlowTest,dev.pathpilot.app.ui.settings.McpFlowTest' \
-  dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner
+  io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 另用 density 360 / font scale 1.5 运行 `SettingsFlowTest#largeSystemFontKeepsSettingsAndMcpControlsReachable`，检查主题色板、动态取色、MCP 预设目录及令牌表单的滚动和操作。
@@ -69,18 +69,18 @@ adb shell am instrument -w -r -e class \
 ```sh
 adb shell am instrument -w -r -e class \
   'dev.pathpilot.app.ui.settings.SettingsFlowTest#fourPrimaryPagesPreserveListsAndUseSecondaryDetails,dev.pathpilot.app.ui.settings.SettingsFlowTest#themePaletteDynamicAndLanguageChoicesPersistInTheNativeActivity,dev.pathpilot.app.ui.settings.McpFlowTest' \
-  dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner
+  io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 以下 Codex、供应商模型及统计用例使用中文标签，不自行设置初始语言。运行前显式设置应用语言；主题/语言用例可能已切换为 English，不能依赖上批结束时的状态。以下命令适用于 Android 13+：
 
 ```sh
-adb shell cmd locale set-app-locales dev.pathpilot.app.capture --user 0 --locales zh-CN
-adb shell cmd locale get-app-locales dev.pathpilot.app.capture --user 0
-adb shell am force-stop dev.pathpilot.app.capture
+adb shell cmd locale set-app-locales io.github.ktclat.pathpilot.capture --user 0 --locales zh-CN
+adb shell cmd locale get-app-locales io.github.ktclat.pathpilot.capture --user 0
+adb shell am force-stop io.github.ktclat.pathpilot.capture
 adb shell am instrument -w -r -e class \
   'dev.pathpilot.app.ui.statistics.StatisticsNavigationTest#statisticsOpensFromModelsAndReturnsToItsSource,dev.pathpilot.app.ui.providers.CodexModelsFlowTest,dev.pathpilot.app.ui.models.ProviderModelsFlowTest' \
-  dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner
+  io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 第二批为统计导航 1 项、Codex 模型目录 3 项、供应商模型 3 项。
@@ -90,7 +90,7 @@ adb shell am instrument -w -r -e class \
 ```sh
 adb shell am instrument -w -r -e class \
   'dev.pathpilot.app.settings.BackupStoreTest,dev.pathpilot.app.ui.settings.BackupFlowTest,dev.pathpilot.app.ui.settings.SettingsFlowTest#exportUsesTheAndroidDocumentPickerAndCanBeCancelled' \
-  dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner
+  io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 ## 大字体：2 项
@@ -100,11 +100,11 @@ adb shell am instrument -w -r -e class \
 ```sh
 adb shell wm density 360
 adb shell settings put system font_scale 1.5
-adb shell cmd locale set-app-locales dev.pathpilot.app.capture --user 0 --locales zh-CN
-adb shell am force-stop dev.pathpilot.app.capture
+adb shell cmd locale set-app-locales io.github.ktclat.pathpilot.capture --user 0 --locales zh-CN
+adb shell am force-stop io.github.ktclat.pathpilot.capture
 adb shell am instrument -w -r -e class \
   'dev.pathpilot.app.ui.settings.SettingsFlowTest#largeSystemFontKeepsSettingsAndMcpControlsReachable,dev.pathpilot.app.ui.statistics.StatisticsNavigationTest#largeSystemFontKeepsNavigationMetricsAndTrendReachable' \
-  dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner
+  io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 检查四个导航标签的文字边界、地址分段按钮等高、备份和 MCP 编辑控件可达，以及统计指标、趋势和长模型名。统计大字体用例在配置不符时会跳过，设置大字体用例会断言失败；专门验收时须确认两项均有通过状态。
@@ -116,11 +116,11 @@ adb shell am instrument -w -r -e class \
 ```sh
 adb shell wm density 320
 adb shell settings put system font_scale 1.0
-adb shell cmd locale set-app-locales dev.pathpilot.app.capture --user 0 --locales zh-CN
-adb shell am force-stop dev.pathpilot.app.capture
+adb shell cmd locale set-app-locales io.github.ktclat.pathpilot.capture --user 0 --locales zh-CN
+adb shell am force-stop io.github.ktclat.pathpilot.capture
 adb shell am instrument -w -r -e class \
   'dev.pathpilot.app.ui.providers.ApiModelsFlowTest,dev.pathpilot.app.ui.providers.CodexModelsFlowTest' \
-  dev.pathpilot.app.capture.test/androidx.test.runner.AndroidJUnitRunner
+  io.github.ktclat.pathpilot.capture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 `ApiModelsFlowTest` 在启动 Activity 前自行设置中文并保存测试前配置；结束时恢复配置。它通过设备回环 HTTP 核对 `GET /v1/models`、Bearer 请求头及请求次数为 1，再选择目录模型并确认路由保存。原图位于 `settings-e2e/23-api-provider-models.png`、`24-api-model-selection.png` 和 `25-api-model-saved.png`。
@@ -133,10 +133,10 @@ PNG 由 `UiAutomation.takeScreenshot()` 从实际运行窗口导出，保留原�
 
 ```sh
 mkdir -p artifacts/screenshots/local-run
-adb pull /sdcard/Android/data/dev.pathpilot.app.capture/files/settings-e2e artifacts/screenshots/local-run/
-adb pull /sdcard/Android/data/dev.pathpilot.app.capture/files/statistics-e2e artifacts/screenshots/local-run/
-adb pull /sdcard/Android/data/dev.pathpilot.app.capture/files/codex-models-e2e artifacts/screenshots/local-run/
-adb pull /sdcard/Android/data/dev.pathpilot.app.capture/files/provider-models-e2e artifacts/screenshots/local-run/
+adb pull /sdcard/Android/data/io.github.ktclat.pathpilot.capture/files/settings-e2e artifacts/screenshots/local-run/
+adb pull /sdcard/Android/data/io.github.ktclat.pathpilot.capture/files/statistics-e2e artifacts/screenshots/local-run/
+adb pull /sdcard/Android/data/io.github.ktclat.pathpilot.capture/files/codex-models-e2e artifacts/screenshots/local-run/
+adb pull /sdcard/Android/data/io.github.ktclat.pathpilot.capture/files/provider-models-e2e artifacts/screenshots/local-run/
 ```
 
 各测试目录会复用图片名。每批运行前先归档并清空上一批截图目录，结束后保存当批原图、完整 runner 输出、逐例结果、源码提交/未提交改动、两个 APK 的 SHA-256，以及系统版本、ABI、尺寸、density 和 font_scale。图片存在或 `adb` 进程退出码为 0，均不能替代用例通过状态；统计时区分通过、失败和跳过。
@@ -156,13 +156,13 @@ if [ "$capture_font_scale" = null ]; then
 else
   adb shell settings put system font_scale "$capture_font_scale"
 fi
-adb shell am force-stop dev.pathpilot.app.capture
-adb shell pm clear dev.pathpilot.app.capture
-adb shell pm clear dev.pathpilot.app.capture.test
+adb shell am force-stop io.github.ktclat.pathpilot.capture
+adb shell pm clear io.github.ktclat.pathpilot.capture
+adb shell pm clear io.github.ktclat.pathpilot.capture.test
 ```
 
 仓库级构建、截图和提交要求见 [贡献指南](../../../CONTRIBUTING.md)。
 
 ## MCP 调用记录
 
-`dev.pathpilot.app.runtime.McpCallHistoryStoreTest` 使用真实 Android SQLite 和独立数据库，覆盖重新打开、去重、清空、写失败重试及 1,000 条上限。现有 `McpFlowTest` 还验证停止共享后能打开并筛选之前的调用；新增实际截图写入调试包内部 `files/settings-e2e/13-mcp-history.png`，可在隔离测试设备上通过 `adb exec-out run-as dev.pathpilot.app.capture cat files/settings-e2e/13-mcp-history.png` 导出。均不需要真实订阅、外部 MCP 服务或其他设备。
+`dev.pathpilot.app.runtime.McpCallHistoryStoreTest` 使用真实 Android SQLite 和独立数据库，覆盖重新打开、去重、清空、写失败重试及 1,000 条上限。现有 `McpFlowTest` 还验证停止共享后能打开并筛选之前的调用；新增实际截图写入调试包内部 `files/settings-e2e/13-mcp-history.png`，可在隔离测试设备上通过 `adb exec-out run-as io.github.ktclat.pathpilot.capture cat files/settings-e2e/13-mcp-history.png` 导出。均不需要真实订阅、外部 MCP 服务或其他设备。

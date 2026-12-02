@@ -38,10 +38,11 @@
 - 使用仓库现有脚本和固定工具版本。代码变更按范围运行：
 
   ```sh
-  ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+  ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug
   ```
 
 - 完成可交付改动后及时提交、推送当前任务已授权的分支并跟进 CI。不要把尚未推送、CI 排队、构建成功和发布成功混成同一个状态；用户要求仅本地修改时遵从用户。
+- 正式 APK 固定使用包名 `io.github.ktclat.pathpilot`。GitHub Actions 仅用既有 `KEYSTORE_BASE64` 与 `KEYSTORE_PASSWORD` 签名，PKCS12 别名固定为 `release`。验证现有证书与产物签名后再上传。不得重新生成密钥、替换为 debug 签名或提交、记录签名材料。
 - 版本统一采用 `0.0.x+<实际提交前7位>`。新增对外分发版本只递增第三段和 Android `versionCode`，两者维护在根目录 `version.properties`；不自动升级大版本，不改写历史验证记录的版本。
 - 为验证功能创建的临时分支在测试结束后及时收尾。将要保留的实现、测试和必要验证记录合入 `main` 并推送，核实远程 `main` 已包含这些内容，再删除对应的本地和远程测试分支。删除前检查分支尖端是否有新增提交，保留仍有未合入工作的分支。
 - 保留已有用户修改，不覆盖未知工作。没有实际阻碍就继续完成，不用额外审批或无关重构延长任务。
