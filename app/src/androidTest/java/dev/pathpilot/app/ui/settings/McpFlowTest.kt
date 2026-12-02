@@ -70,7 +70,8 @@ class McpFlowTest {
         }
         fixture = OfflineMcpFixture()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        compose.waitUntil(30_000) { compose.onAllNodes(hasText("MCP") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText("MCP") and hasClickAction())
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
     }
 
     @After fun clean() {
@@ -198,7 +199,8 @@ class McpFlowTest {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("open_mcp", true))
         compose.waitUntil(30_000) {
-            compose.onAllNodes(hasText("MCP") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText("MCP") and hasClickAction())
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
         compose.onNode(hasText("MCP") and hasClickAction()).assertIsSelected()
         compose.onNodeWithContentDescription("返回").assertDoesNotExist()
@@ -210,7 +212,10 @@ class McpFlowTest {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("open_mcp", true))
         compose.waitUntil(30_000) {
-            compose.onAllNodes(hasText("MCP URL")).fetchSemanticsNodes().isEmpty()
+            compose.onAllNodes(hasText("MCP") and hasClickAction())
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() &&
+                compose.onAllNodes(hasText("MCP URL"))
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
         }
         compose.onNode(hasText("MCP") and hasClickAction()).assertIsSelected()
     }
