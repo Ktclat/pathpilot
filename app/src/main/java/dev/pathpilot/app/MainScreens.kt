@@ -26,7 +26,7 @@ import dev.pathpilot.core.*
     val strings = LocalResources.current
     val snapshot = rememberSharingAddresses(runtime.running, runtime.stopping, runtime.addresses, runtime.addressWarning)
     val addressPort = if (runtime.running || runtime.stopping) runtime.port else config.port
-    var onThisDevice by rememberSaveable { mutableStateOf(!mdns.enabled) }
+    var onThisDevice by rememberSaveable { mutableStateOf(true) }
     val enabledProviders = config.providers.filter { it.enabled }
     val enabledRoutes = config.routes.filter { it.enabled }
     val ready = enabledRoutes.any { route -> enabledProviders.any { p ->

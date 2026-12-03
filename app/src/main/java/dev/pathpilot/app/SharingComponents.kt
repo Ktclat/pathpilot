@@ -122,21 +122,21 @@ internal fun SharingAddressSelector(
     val strings = LocalResources.current
     val context = LocalContext.current
     val advertisement by remember(context) { LocalMdnsManager.get(context).state }.collectAsStateWithLifecycle()
-    val domain = if (mdns.enabled) {
-        if (!running) mdns.domain
-        else advertisement.domain?.takeIf { it == mdns.domain && endpoint in advertisement.endpoints }
-    } else null
+    val domain = advertisement.domain?.takeIf {
+        running && mdns.enabled && it == mdns.domain && endpoint in advertisement.endpoints
+    }
     val local = snapshot?.addresses.orEmpty().filter {
         it.kind != LocalAddressKind.VPN && it.kind != LocalAddressKind.CELLULAR
     }
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
-    val selected = local.find { it.key() == selectedKey } ?: if (domain == null) local.firstOrNull() else null
-    val host = if (onThisDevice) "127.0.0.1" else selected?.ip ?: domain
+    val useDomain = domain != null && selectedKey == MDNS_ADDRESS
+    val selected = if (useDomain) null else local.find { it.key() == selectedKey } ?: local.firstOrNull()
+    val host = if (onThisDevice) "127.0.0.1" else if (useDomain) domain else selected?.ip
     val url = host?.let { "http://$it:$port$path" }
     val count = local.size + if (domain == null) 0 else 1
     LaunchedEffect(local, count) {
-        if (local.none { it.key() == selectedKey }) selectedKey = null
+        if (selectedKey != MDNS_ADDRESS && local.none { it.key() == selectedKey }) selectedKey = null
         if (count < 2) choosing = false
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -175,8 +175,8 @@ internal fun SharingAddressSelector(
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (domain != null) DropdownMenuItem(
                             text = { Text(domain, fontFamily = FontFamily.Monospace) },
-                            onClick = { selectedKey = null; choosing = false },
-                            trailingIcon = if (selected == null) { {
+                            onClick = { selectedKey = MDNS_ADDRESS; choosing = false },
+                            trailingIcon = if (useDomain) { {
                                 Icon(PathPilotIcons.Check, stringResource(R.string.ui_current_address), Modifier.size(20.dp))
                             } } else null,
                         )
@@ -196,8 +196,9 @@ internal fun SharingAddressSelector(
             }
         }
         url?.let { UrlRow(it, addressLabel, onCopy) }
-        if (!running && !onThisDevice && domain != null && selected == null) {
-            Text(stringResource(R.string.mdns_start_sharing), style = MaterialTheme.typography.bodySmall,
+        if (!onThisDevice && useDomain) {
+            Text(stringResource(R.string.mdns_ip_fallback),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         footer(url)
@@ -216,6 +217,7 @@ internal fun UrlRow(url: String, label: String, onCopy: (String, String) -> Unit
 }
 
 private fun LocalAddress.key(): String = "${interfaceName}|${ip}"
+private const val MDNS_ADDRESS = "mdns"
 
 internal fun LocalAddress.label(strings: android.content.res.Resources): String {
     val kindLabel = when (kind) {

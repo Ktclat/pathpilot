@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.InetAddress
 import javax.jmdns.JmDNS
 import javax.jmdns.ServiceInfo
+import javax.jmdns.impl.JmDNSImpl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -30,7 +31,7 @@ internal class LocalMdnsManager(private val acquireMulticast: () -> (() -> Unit)
     private val ports = mutableMapOf<MdnsEndpoint, Int>()
     private val registrations = mutableMapOf<MdnsEndpoint, ServiceInfo>()
     private var binding: Binding? = null
-    private var responder: JmDNS? = null
+    private var responder: JmDNSImpl? = null
     private var releaseMulticast: (() -> Unit)? = null
     private val advertisement = MutableStateFlow(MdnsAdvertisement())
     val state = advertisement.asStateFlow()
@@ -79,18 +80,23 @@ internal class LocalMdnsManager(private val acquireMulticast: () -> (() -> Unit)
         }
     }
 
-    private fun open(desired: Binding): JmDNS {
+    private fun open(desired: Binding): JmDNSImpl {
         releaseMulticast = acquireMulticast()
-        return JmDNS.create(InetAddress.getByName(desired.address.ip), desired.hostname).also {
+        val ip = InetAddress.getByName(desired.address.ip)
+        val namedAddress = InetAddress.getByAddress(desired.hostname, ip.address)
+        return (JmDNS.create(namedAddress, desired.hostname) as JmDNSImpl).also {
             responder = it
             binding = desired
         }
     }
 
-    private fun publish(dns: JmDNS, domain: String) {
-        advertisement.value = if (dns.hostName.removeSuffix(".").equals(domain, ignoreCase = true)) {
-            MdnsAdvertisement(domain, registrations.keys.toSet())
-        } else MdnsAdvertisement(issue = MdnsIssue.CONFLICT)
+    private fun publish(dns: JmDNSImpl, domain: String) {
+        advertisement.value = when {
+            !dns.hostName.removeSuffix(".").equals(domain, ignoreCase = true) -> MdnsAdvertisement(issue = MdnsIssue.CONFLICT)
+            // JmDNS suppresses query responses during its initial probe.
+            !dns.isAnnounced -> MdnsAdvertisement()
+            else -> MdnsAdvertisement(domain, registrations.keys.toSet())
+        }
     }
 
     private fun close() {

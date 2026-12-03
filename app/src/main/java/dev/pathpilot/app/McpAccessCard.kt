@@ -17,7 +17,7 @@ import dev.pathpilot.app.settings.MdnsSettings
 @Composable
 internal fun McpAccessCard(connectionId: String, port: Int, accessKey: String, runtime: McpRuntimeState,
     mdns: MdnsSettings, onCopy: (String, Boolean) -> Unit) {
-    var onThisDevice by rememberSaveable { mutableStateOf(!mdns.enabled) }
+    var onThisDevice by rememberSaveable { mutableStateOf(true) }
     val snapshot = rememberSharingAddresses(runtime.running, runtime.stopping, runtime.addresses, runtime.addressWarning)
     val addressPort = if (runtime.running || runtime.stopping) runtime.port else port
     OutlinedCard {
