@@ -1,0 +1,1 @@
+/sdcard/Android/data/io.github.ktclat.pathpilot.capture/files/settings-e2e/: 8 files pulled, 0 skipped. 4.0 MB/s (563358 bytes in 0.133s)
