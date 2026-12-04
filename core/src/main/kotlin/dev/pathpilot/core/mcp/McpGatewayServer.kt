@@ -23,6 +23,7 @@ class McpGatewayServer(
     private val proxyProvider: () -> OutboundProxyConfig = { OutboundProxyConfig() },
     private val onCall: (McpCallEvent) -> Unit = {},
     private val httpClient: OkHttpClient = McpClient.defaultHttpClient(),
+    private val localDomain: () -> String? = { null },
 ) : NanoHTTPD("0.0.0.0", settingsProvider().port) {
     private class Session(val connection: McpConnection, val client: McpClient, val accessKey: String) {
         val requests = ConcurrentHashMap<String, McpOperation>()
@@ -230,7 +231,7 @@ class McpGatewayServer(
         val url = origin.toHttpUrlOrNull() ?: return false
         if (url.scheme != "http" || url.port != listeningPort || url.username.isNotEmpty() || url.password.isNotEmpty() ||
             url.encodedPath != "/" || url.query != null || url.fragment != null) return false
-        if (url.host in setOf("localhost", "127.0.0.1", "::1")) return true
+        if (url.host in setOf("localhost", "127.0.0.1", "::1") || url.host == localDomain()) return true
         val interfaces = try { NetworkInterface.getNetworkInterfaces() } catch (_: SocketException) { return false }
         return interfaces?.toList()?.flatMap { it.inetAddresses.toList() }?.any { it.hostAddress?.substringBefore('%') == url.host } == true
     }

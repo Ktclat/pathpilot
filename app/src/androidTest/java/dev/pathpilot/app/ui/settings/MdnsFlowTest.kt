@@ -14,6 +14,7 @@ import dev.pathpilot.app.runtime.MdnsEndpoint
 import dev.pathpilot.app.runtime.RouterRuntime
 import dev.pathpilot.app.runtime.RouterService
 import dev.pathpilot.app.settings.MdnsSettings
+import dev.pathpilot.core.mcp.McpClient
 import dev.pathpilot.core.mcp.McpConnection
 import java.net.Proxy
 import okhttp3.OkHttpClient
@@ -27,12 +28,13 @@ import org.junit.runner.RunWith
 class MdnsFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun directAddressesDefaultToIpAndAnAnnouncedHostnameCanBeSelected() {
+    @Test fun sharingViaDirectAddressesAndSystemMdnsResolution() = OfflineMcpFixture().use { upstream ->
         val store = captureStore()
         val original = store.backupSnapshot(includeCodexSessions = true)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val mdns = LocalMdnsManager.get(context)
-        val connection = McpConnection(id = "mdns-fixture", name = "mDNS 测试连接", url = "https://example.test/mcp")
+        val connection = McpConnection(id = "mdns-fixture", name = "mDNS 测试连接",
+            url = upstream.url, bearerToken = upstream.token)
         try {
             prepareChineseCapture(store)
             store.updateConfig { it.copy(port = 8317) }
@@ -60,7 +62,7 @@ class MdnsFlowTest {
                 compose.onNodeWithText(lanUrl).assertIsDisplayed()
                 compose.captureSettingsScreenshot("52-model-lan-ip", internalStorage = true)
                 val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build()
-                for (url in listOf(loopbackUrl, lanUrl)) {
+                for (url in listOf(loopbackUrl, lanUrl, defaultUrl)) {
                     val request = Request.Builder().url("$url/models")
                         .header("Authorization", "Bearer ${store.config.value.accessKey}").build()
                     client.newCall(request).execute().use { assertEquals(url, 200, it.code) }
@@ -77,6 +79,15 @@ class MdnsFlowTest {
                 compose.onNodeWithContentDescription("MCP 共享").performClick()
                 compose.waitUntil(30_000) {
                     McpRuntime.state.value.running && mdns.state.value.endpoints == setOf(MdnsEndpoint.MODELS, MdnsEndpoint.MCP)
+                }
+                val mcpOrigin = "http://pathpilot.local:8318"
+                val downstream = McpConnection(name = "mDNS client", url = "$mcpOrigin/mcp/${connection.id}",
+                    bearerToken = store.mcp.value.accessKey)
+                val mcpClient = client.newBuilder().addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().header("Origin", mcpOrigin).build())
+                }.build()
+                McpClient(downstream, httpClient = mcpClient).use {
+                    assertEquals("2025-11-25", it.connect().protocolVersion)
                 }
                 compose.captureSettingsScreenshot("54-mcp-loopback", internalStorage = true)
                 compose.onNodeWithContentDescription("返回").performClick()

@@ -100,6 +100,7 @@ class McpService : Service() {
                     settingsProvider = { store.mcp.value },
                     proxyProvider = { store.config.value.outboundProxy },
                     onCall = store.mcpCallHistory::record,
+                    localDomain = { mdns.state.value.takeIf { MdnsEndpoint.MCP in it.endpoints }?.domain },
                 )
                 server.start()
                 currentCoroutineContext().ensureActive()

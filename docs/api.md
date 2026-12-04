@@ -29,7 +29,9 @@
 
 所有地址共用同一端口、访问密钥和模型路由。地址选择只影响显示与复制，不改变 `0.0.0.0` 监听或上游代理。手机使用 VPN 时，局域网互访还取决于 VPN 应用的局域网放行设置。
 
-同手机上的 RikkaHub 等客户端优先填 `http://127.0.0.1:8317/v1`，其他设备优先复制「局域网」中的 IP 地址。模型或 MCP 共享开启、mDNS 完成注册后，可在地址菜单选择 `pathpilot.local`。`Unable to resolve host` 表示客户端没能把域名解析为 IP，改用对应的直接地址即可避开这一环节。Android 系统解析 `.local` 依赖 mDNS，官方实现不在 VPN 或移动数据网络上做这类解析。[Android DNS Resolver](https://source.android.com/docs/core/ota/modular-system/dns-resolver#mdns-local-resolution)
+同手机上的 RikkaHub 等客户端优先填 `http://127.0.0.1:8317/v1`。模型或 MCP 共享开启、mDNS 完成注册后，可在「局域网」地址菜单选择 `pathpilot.local`。支持组播的 Wi-Fi、热点、有线和 USB 共享接口会各自应答该名称的 IPv4 地址。手机切换网络或地址变化时，受影响的接口重新注册，客户端可以继续使用原 URL。
+
+客户端需要在自己所在的链路上发出并收到 UDP 5353 mDNS 报文。域名返回 `NXDOMAIN` 或 `Unable to resolve host` 时，可从「局域网」复制对应网络的直接 IP。Android 的系统解析器在 VPN 或移动数据连接上不查询 `.local`。同一链路上存在重名设备时，可在设置中改名。[Android DNS Resolver](https://source.android.com/docs/core/ota/modular-system/dns-resolver#mdns-local-resolution) · [RFC 6762](https://www.rfc-editor.org/rfc/rfc6762.html)
 
 「模型共享」总开关控制整个监听服务，状态包含正在开启/已开启/正在关闭/已关闭。启动过程中可取消，停止时先释放监听与锁，再允许重开。尚未配置模型时也可以开启服务；此时 `/health` 可响应，鉴权后的 `/v1/models` 返回空列表，页面显示「暂无可用模型」。
 
