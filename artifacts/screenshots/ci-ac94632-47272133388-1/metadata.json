@@ -1,0 +1,12 @@
+{
+  "source_commit": "ac94632c1b05c11fe3d674250fe0643d8c31708e",
+  "workflow_run": "47272133388",
+  "workflow_attempt": "1",
+  "ref": "refs/heads/qa/android-emulator",
+  "started_utc": "2026-12-04T05:12:41.050538+00:00",
+  "runner": "ubuntu-24.04",
+  "device": "Android 15 / API 35, default x86_64, KVM",
+  "expected_tests": 8,
+  "fixtures": "Local authorization fixtures, loopback MCP HTTP and Android SQLite; no real accounts.",
+  "apk_role": "Isolated io.github.ktclat.pathpilot.capture screenshot package, not the ARM64 distribution APK."
+}
