@@ -93,4 +93,6 @@ source /workspace/toolchains/pathpilot-env.sh
 | [开源复用评估](docs/reuse-assessment.md) | RikkaHub、Magpie 等项目的取舍 |
 | [设置与 MCP 参考](docs/settings-mcp-reference.md) | CC Switch、Magpie 与 MCP 一手资料 |
 
-项目使用 [MIT 许可证](LICENSE)。依赖、图标与参考来源见 [第三方说明](docs/third-party.md)；协作约定见 [AGENTS.md](AGENTS.md)。
+项目自有内容使用 [MITNC-1.0](LICENSE)。依赖、图标与参考来源见 [第三方说明](docs/third-party.md)；协作约定见 [AGENTS.md](AGENTS.md)。
+
+本仓库中 Ktclat 有权重新授权的原创内容，自本次变更起采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE，排除 Anthropic 及其相关方，不是 OSI 开源许可证）。第三方内容仍适用各自原许可；已按 MIT 发布的历史版本不受影响。
